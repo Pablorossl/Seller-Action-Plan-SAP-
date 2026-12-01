@@ -7,11 +7,13 @@ export class ApiError extends Error {
         ? "Tu cuenta no tiene permiso para esta operación."
         : status === 404
           ? "No se encuentra este registro o no tienes acceso a él."
-          : status === 400
-            ? "Revisa los campos indicados antes de guardar."
-            : status === 409
-              ? "El registro ha cambiado. Recarga sus datos y revisa tus cambios antes de guardarlos."
-            : "No se pudo conectar con SAP. Inténtalo de nuevo.",
+          : status === 413
+            ? "El envío es demasiado grande. Reduce el tamaño de los adjuntos e inténtalo de nuevo."
+            : status === 400
+              ? "Revisa los campos indicados antes de guardar."
+              : status === 409
+                ? "El registro ha cambiado. Recarga sus datos y revisa tus cambios antes de guardarlos."
+                : "No se pudo conectar con SAP. Inténtalo de nuevo.",
     );
     this.status = status;
     this.fields = fields;
@@ -37,6 +39,7 @@ export async function api(
   path,
   { method = "GET", data, signal, idempotencyKey, request = fetch } = {},
 ) {
+  const multipart = data instanceof FormData;
   let response;
   try {
     response = await request(localPath(path), {
@@ -45,11 +48,11 @@ export async function api(
       signal,
       headers: {
         Accept: "application/json",
-        ...(data !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(data !== undefined && !multipart ? { "Content-Type": "application/json" } : {}),
         ...(method !== "GET" ? { "X-CSRFToken": csrfToken } : {}),
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
-      ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+      ...(data !== undefined ? { body: multipart ? data : JSON.stringify(data) } : {}),
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;

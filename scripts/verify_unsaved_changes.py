@@ -93,8 +93,7 @@ def navigation_flow(**args):
         check('Atrás: continuar/restaurar URL, descartar y Adelante sin borrador residual')
         title = 'QA Fase 1: navegación y conservación de texto ficticio'
         for label, value in {'Título del plan': title, 'Problema identificado': 'Incidencias ficticias 6%.',
-            'Causa raíz': 'Embalaje ficticio.', 'Evidencia del diagnóstico': '100 pedidos ficticios.',
-            'Objetivo de mejora': 'Reducir al 3%.'}.items():
+            'Causa raíz': 'Embalaje ficticio.', 'Evidencia del diagnóstico': '100 pedidos ficticios.'}.items():
             page.get_by_label(label, exact=False).fill(value)
         page.get_by_label('Objetivo · %').fill('7')
         page.get_by_label('Fecha objetivo del plan').fill((date.today() + timedelta(days=30)).isoformat())

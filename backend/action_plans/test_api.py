@@ -1,13 +1,17 @@
 """Contrato HTTP de la Fase 2; reutiliza las fixtures de dominio de Fase 1."""
+import json
 from datetime import timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 from django.contrib.auth.models import Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
+from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 
 from action_plans import tests as phase1
-from action_plans.models import ImprovementPlan, PlanAction, PlanMetric, PlanReview
+from action_plans.models import ImprovementPlan, PlanAction, PlanEvidenceAttachment, PlanMetric, PlanReview
 from sellers.models import Seller
 from quality.models import QualityMetric, ThresholdPolicy
 
@@ -34,6 +38,73 @@ class PlanApiTests(TestCase):
 
     def patch(self, path, data):
         return self.client.patch(path, data, content_type="application/json")
+
+    def multipart(self, method, path, data, files, **headers):
+        body = encode_multipart(BOUNDARY, {"plan": json.dumps(data), "evidence_files": files})
+        return self.client.generic(method, path, body, content_type=MULTIPART_CONTENT, **headers)
+
+    def test_create_with_attachment_only_and_downloads_are_scoped(self):
+        self.login()
+        data = self.payload(evidence="")
+        del data["objective"]
+        key = str(uuid4())
+        image = b"\x89PNG\r\n\x1a\ncontenido ficticio"
+
+        def create(png):
+            return self.multipart("POST", "/api/plans/", data, [
+                SimpleUploadedFile("captura á.png", png),
+                SimpleUploadedFile("informe.pdf", b"%PDF-1.7", content_type="image/png"),
+            ], HTTP_IDEMPOTENCY_KEY=key)
+
+        response = create(image)
+        self.assertEqual(response.status_code, 201, response.content)
+        plan = response.json()
+        screenshot, document = plan["evidence_attachments"]
+        self.assertEqual(create(image).json()["id"], plan["id"])
+        self.assertEqual(create(image + b"distinto").status_code, 409)
+        self.assertEqual(PlanEvidenceAttachment.objects.count(), 2)
+        self.assertEqual(self.client.get(f"/api/plans/{plan['id']}/").json()["evidence_attachments"], [screenshot, document])
+        preview = self.client.get(screenshot["url"] + "?preview=1")
+        self.assertEqual(preview["Content-Type"], "image/png")
+        self.assertIn("inline", preview["Content-Disposition"])
+        self.assertIn("no-store", preview["Cache-Control"])
+        self.assertEqual(preview.content, image)
+        invalid_path = screenshot["url"].replace(f"/plans/{plan['id']}/", "/plans/invalido/")
+        self.assertEqual(self.client.get(invalid_path).status_code, 404)
+        download = self.client.get(screenshot["url"])
+        self.assertIn("attachment; filename*=utf-8''captura%20%C3%A1.png", download["Content-Disposition"])
+        self.assertEqual(download.content, image)
+        self.assertEqual(document["image_type"], "")
+        document_response = self.client.get(document["url"] + "?preview=1")
+        self.assertEqual(document_response["Content-Type"], "application/octet-stream")
+        self.assertIn("attachment", document_response["Content-Disposition"])
+        self.login(self.other)
+        self.assertEqual(self.client.get(screenshot["url"] + "?preview=1").status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(screenshot["url"]).status_code, 403)
+
+    def test_replace_attachment_in_atomic_plan_edit(self):
+        self.login()
+        plan = self.plan(evidence="")
+        path = f"/api/plans/{plan.pk}/"
+        attachment = plan.evidence_attachments.create(name="original.txt", size=8, content=b"original")
+        another = self.plan().evidence_attachments.create(name="otro.txt", size=1, content=b"x")
+        self.assertEqual(self.patch(path, {"remove_evidence_ids": [another.pk]}).status_code, 400)
+        self.assertEqual(self.patch(path, {"remove_evidence_ids": [attachment.pk]}).status_code, 400)
+        data = {"revision": plan.revision, "remove_evidence_ids": [attachment.pk]}
+
+        def replace(extra=b""):
+            return self.multipart("PATCH", path, data, [SimpleUploadedFile("nuevo.txt", b"nuevo" + extra)])
+
+        too_large = replace(b"x" * (4 * 1024 * 1024))
+        self.assertEqual(too_large.status_code, 400)
+        self.assertIn("evidence_files", too_large.json())
+        self.assertTrue(plan.evidence_attachments.filter(pk=attachment.pk).exists())
+        response = replace()
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual([file["name"] for file in response.json()["evidence_attachments"]], ["nuevo.txt"])
+        self.assertEqual(replace().status_code, 409)
+        self.assertFalse(plan.evidence_attachments.filter(pk=attachment.pk).exists())
 
     def test_authentication_workspace_and_dashboard(self):
         self.assertEqual(self.client.get("/dashboard/").status_code, 302)

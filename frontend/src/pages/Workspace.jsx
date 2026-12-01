@@ -795,7 +795,6 @@ export function SellerDetail({ id, user, seller }) {
                               <a href={planUrl(p.id)}>
                                 <h3>{p.title}</h3>
                               </a>
-                              <p>{p.objective}</p>
                               {history ? <PlanResult plan={p} /> : <small>
                                 {p.next_action
                                     ? `Próxima acción: ${p.next_action.description} · ${date(p.next_action.due_date)}`

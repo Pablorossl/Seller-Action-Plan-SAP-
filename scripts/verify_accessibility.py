@@ -208,8 +208,7 @@ def keyboard_flow(*,base,username,password,artifacts,local_tls=False,strict=True
             scan('create')
             title='QA teclado '+uuid4().hex[:6]
             for label,text in [('Título del plan',title),('Problema identificado','Incidencias ficticias del seis por ciento.'),
-                               ('Causa raíz','Embalaje ficticio insuficiente.'),('Evidencia del diagnóstico','Cien pedidos ficticios.'),
-                               ('Objetivo de mejora','Reducir las incidencias ficticias al tres por ciento.')]:
+                               ('Causa raíz','Embalaje ficticio insuficiente.'),('Evidencia del diagnóstico','Cien pedidos ficticios.')]:
                 type_text(page.get_by_label(label,exact=False),text)
             type_text(page.get_by_label('Objetivo · %'),'7')
             due=(date.today()+timedelta(days=30)).isoformat()

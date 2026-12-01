@@ -1,6 +1,8 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { evidenceFileSize } from "../components/EvidenceAttachments.jsx";
 import { api } from "../services/api.js";
 import { useUnsavedChanges } from "../components/UnsavedChanges.jsx";
+import { messages } from "../services/uiPresentation.js";
 import {
   Badge,
   Empty,
@@ -21,6 +23,9 @@ import {
   useResource,
   value,
 } from "../components/ui.jsx";
+
+const MAX_EVIDENCE_FILES = 5;
+const MAX_EVIDENCE_SIZE = 4 * 1024 * 1024;
 
 function RecordPicker({
   label,
@@ -84,6 +89,7 @@ function RecordPicker({
 
 export function PlanForm({ user, params, existing, onSaved, onCancel }) {
   const sectionPrefix = useId();
+  const fileInput = useRef(null);
   const focusSection = (section) => {
     const heading = document.getElementById(`${sectionPrefix}-${section}`);
     heading?.focus({ preventScroll: true });
@@ -103,7 +109,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
             "problem",
             "root_cause",
             "evidence",
-            "objective",
             "due_date",
             "next_review_on",
           ].map((key) => [key, existing[key] || ""]),
@@ -113,11 +118,17 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
           problem: "",
           root_cause: "",
           evidence: "",
-          objective: "",
           due_date: "",
           next_review_on: "",
         },
   );
+  const [uploads, setUploads] = useState([]);
+  const [removedEvidence, setRemovedEvidence] = useState([]);
+  const [attachmentError, setAttachmentError] = useState("");
+  const savedAttachments = (existing?.evidence_attachments || [])
+    .filter((file) => !removedEvidence.includes(file.id));
+  const attachments = [...savedAttachments, ...uploads];
+  const attachmentBytes = attachments.reduce((total, file) => total + file.size, 0);
   const [selected, setSelected] = useState([]);
   const [metricPage, setMetricPage] = useState(1);
   const [initError, setInitError] = useState(null);
@@ -132,11 +143,14 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
     if (onSaved) onSaved(result);
     else location.hash = planUrl(result.id);
   });
+  const uploadFeedback = attachmentError || messages(mutation.error?.fields?.evidence_files);
   const guard = useUnsavedChanges({
     form,
     responsible: responsible.id,
     seller: sellerId || selectedSeller?.id || "",
     metrics: selected.map(({ baseline, target_value }) => ({ baseline, target_value })),
+    uploads: uploads.map(({ id }) => id),
+    removedEvidence,
   }, { busy: mutation.busy });
   const backUrl = existing ? planUrl(existing.id) : sellerId ? sellerUrl(sellerId) : "#/plans";
   const cancel = guard.close(() => {
@@ -164,7 +178,7 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
       .then((metric) => {
         if (String(metric.seller) !== String(sellerId)) return;
         const initialMetric = { baseline: metric.id, target_value: "" };
-        guard.resetBaseline({ form, responsible: responsible.id, seller: sellerId, metrics: [initialMetric] });
+        guard.resetBaseline({ form, responsible: responsible.id, seller: sellerId, metrics: [initialMetric], uploads: [], removedEvidence: [] });
         setSelected([{ ...initialMetric, metric }]);
       })
       .catch((error) => {
@@ -186,6 +200,31 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
       { baseline: metric.id, target_value: "", metric },
     ]);
   };
+  const addAttachments = (list) => {
+    const files = Array.from(list);
+    if (!files.length) return;
+    const addedBytes = files.reduce((total, file) => total + file.size, 0);
+    const error = files.some((file) => file.size === 0) ? "Selecciona archivos que tengan contenido."
+      : attachments.length + files.length > MAX_EVIDENCE_FILES ? "Puedes adjuntar hasta 5 archivos por plan."
+      : attachmentBytes + addedBytes > MAX_EVIDENCE_SIZE ? "Los adjuntos del plan pueden ocupar hasta 4 MB en total."
+      : "";
+    setAttachmentError(error);
+    if (error) return;
+    setUploads((pending) => [...pending, ...files.map((file) => ({
+      id: crypto.randomUUID(), file, name: file.name, size: file.size,
+    }))]);
+  };
+  const removeAttachment = ({ id, file }) => {
+    if (file) setUploads((pending) => pending.filter((upload) => upload.id !== id));
+    else setRemovedEvidence((removed) => [...removed, id]);
+    setAttachmentError("");
+    fileInput.current?.focus();
+  };
+  const pasteAttachments = (event) => {
+    if (mutation.busy || !event.clipboardData.files.length) return;
+    event.preventDefault();
+    addAttachments(event.clipboardData.files);
+  };
   const submit = (e) => {
     e.preventDefault();
     const payload = {
@@ -193,6 +232,7 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
       ...(existing ? { revision: existing.revision } : {}),
       responsible: responsible.id,
       next_review_on: form.next_review_on || null,
+      ...(removedEvidence.length ? { remove_evidence_ids: removedEvidence } : {}),
     };
     if (!existing)
       Object.assign(payload, {
@@ -202,10 +242,17 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
           target_value,
         })),
       });
+    let body = payload;
+    if (uploads.length) {
+      body = new FormData();
+      body.append("plan", JSON.stringify(payload));
+      for (const { file } of uploads) body.append("evidence_files", file);
+    }
     mutation.submit(
       existing ? `/api/plans/${existing.id}/` : "/api/plans/",
-      payload,
+      body,
       existing ? "PATCH" : "POST",
+      [payload, uploads.map(({ id }) => id)],
     );
   };
   if (initError) return <ErrorState error={initError} />;
@@ -233,7 +280,7 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
         }
         description={<>
           {existing && <span className="form-context">{existing.title} · {existing.seller_name}</span>}
-          Define el problema, concreta el objetivo y organiza el seguimiento. Los campos con * son obligatorios.
+          Documenta el diagnóstico, fija metas por indicador y organiza el seguimiento. Los campos con * son obligatorios.
         </>}
       />
       <nav aria-label="Secciones del formulario" className="form-section-nav">
@@ -301,26 +348,43 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
                   />
                 </Field>
               </div>
-              <Field
-                label="Evidencia del diagnóstico"
-                required
-                {...change("evidence")}
-              >
-                <textarea
-                  rows="2"
-                  placeholder="Datos, muestras o referencias que sustentan el diagnóstico"
-                />
-              </Field>
-              <Field
-                label="Objetivo de mejora"
-                required
-                {...change("objective")}
-              >
-                <textarea
-                  rows="2"
-                  placeholder="Describe el resultado que quieres conseguir"
-                />
-              </Field>
+              <div onPaste={pasteAttachments}>
+                <Field label="Evidencia del diagnóstico" {...change("evidence")}>
+                  <textarea rows="2" placeholder="Datos, muestras o referencias que sustentan el diagnóstico" />
+                </Field>
+                <div className="field evidence-upload">
+                  <input id={`${sectionPrefix}-attachments`} className="sr-only" ref={fileInput} type="file" multiple
+                    aria-describedby={`${sectionPrefix}-attachment-help${uploadFeedback ? ` ${sectionPrefix}-attachment-error` : ""}`}
+                    aria-invalid={Boolean(uploadFeedback)}
+                    onChange={(event) => { addAttachments(event.target.files); event.target.value = ""; }} />
+                  <label className="button secondary" htmlFor={`${sectionPrefix}-attachments`}>
+                    <Icon name="attachment" size={17} /> Adjuntar archivos y capturas
+                  </label>
+                  <small id={`${sectionPrefix}-attachment-help`}>
+                    Añade texto, selecciona archivos o pega una captura. Hasta 5 adjuntos y 4 MB en total.
+                  </small>
+                  {uploadFeedback && (
+                    <small id={`${sectionPrefix}-attachment-error`} className="field-error" role={attachmentError ? "status" : undefined}>{uploadFeedback}</small>
+                  )}
+                  {attachments.length > 0 && (
+                    <ul className="evidence-upload-list" aria-label="Archivos adjuntos del diagnóstico">
+                      {attachments.map((file) => (
+                        <li key={file.id}>
+                          <span className="evidence-file-icon"><Icon name="file" size={17} /></span>
+                          <div className="evidence-file-details">
+                            <strong>{file.name}</strong>
+                            <small>{evidenceFileSize(file.size)}</small>
+                          </div>
+                          <button type="button" className="button secondary compact"
+                            aria-label={`Quitar ${file.name}`} onClick={() => removeAttachment(file)}>
+                            Quitar
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             </div>
           </section>
           <section className="panel form-panel">

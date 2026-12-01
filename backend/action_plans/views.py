@@ -1,22 +1,25 @@
+import json
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
+from django.http import HttpResponse
 from django.middleware.csrf import get_token
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
+from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter
+from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from action_plans.models import FINAL_STATUSES, ImprovementPlan, PlanAction, PlanMetric
+from action_plans.models import FINAL_STATUSES, ImprovementPlan, PlanAction, PlanEvidenceAttachment, PlanMetric
 from action_plans.concurrency import check_revision, lock_plan, previous_request, request_identity
 from action_plans.serializers import MetricInputSerializer, PlanActionSerializer, PlanDetailSerializer, PlanReviewSerializer, PlanSummarySerializer, PlanWriteSerializer, model_error
 from action_plans.services import close_plan, plans_with_history, visible_plans
@@ -33,6 +36,20 @@ class WorkspacePagination(PageNumberPagination):
 def require(user, *permissions):
     if not user.has_perms([f"action_plans.{permission}" for permission in permissions]):
         raise PermissionDenied("No tienes permiso para realizar esta operación.")
+
+
+def plan_request_data(request):
+    if not request.content_type.startswith("multipart/form-data"):
+        return request.data
+    if "plan" not in request.data and not request.FILES:
+        return request.data
+    try:
+        data = json.loads(request.data.get("plan", ""))
+    except (TypeError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        raise serializers.ValidationError("Los datos del plan deben enviarse como un objeto JSON.")
+    return {**data, "evidence_files": request.FILES.getlist("evidence_files")}
 
 
 def summary_plans(user):
@@ -81,19 +98,20 @@ class PlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         plan = plans_with_history(visible_plans(self.request.user)).get(pk=plan_id)
         return Response(PlanDetailSerializer(plan).data, status=status)
 
-    def check_revision(self, instance):
+    def check_revision(self, instance, data=None):
         try:
-            check_revision(instance, self.request.data.get("revision"))
+            check_revision(instance, (self.request.data if data is None else data).get("revision"))
         except ModelValidationError as exc:
             raise model_error(exc) from exc
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         require(request.user, "add_improvementplan", "add_planmetric")
-        serializer = PlanWriteSerializer(data=request.data, context={"request": request})
+        data = plan_request_data(request)
+        serializer = PlanWriteSerializer(data=data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         get_object_or_404(visible_sellers(request.user).select_for_update(), pk=serializer.validated_data["seller"].pk)
-        identity = request_identity(request)
+        identity = request_identity(request, data=data, evidence_files=serializer.validated_data.get("evidence_files"))
         previous = previous_request(ImprovementPlan, identity)
         if previous:
             return self.render_plan(previous.pk)
@@ -104,11 +122,25 @@ class PlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
     def partial_update(self, request, *args, **kwargs):
         require(request.user, "change_improvementplan")
         plan = lock_plan(request.user, kwargs["pk"])
-        self.check_revision(plan)
-        serializer = PlanWriteSerializer(plan, data=request.data, partial=True, context={"request": request})
+        data = plan_request_data(request)
+        self.check_revision(plan, data)
+        serializer = PlanWriteSerializer(plan, data=data, partial=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return self.render_plan(plan.pk)
+
+    @action(detail=True, methods=["get"], url_path=r"evidence/(?P<attachment_id>[0-9]+)")
+    def evidence_attachment(self, request, pk=None, attachment_id=None):
+        attachment = get_object_or_404(
+            PlanEvidenceAttachment, pk=attachment_id, plan_id=pk, plan__in=visible_plans(request.user),
+        )
+        preview = request.query_params.get("preview") == "1" and bool(attachment.image_type)
+        content_type = attachment.image_type if preview else "application/octet-stream"
+        response = HttpResponse(bytes(attachment.content), content_type=content_type)
+        response["Content-Disposition"] = content_disposition_header(not preview, attachment.name)
+        response["Content-Length"] = attachment.size
+        response["Content-Security-Policy"] = "sandbox; default-src 'none'"
+        return response
 
     @action(detail=True, methods=["post"], url_path="actions")
     @transaction.atomic

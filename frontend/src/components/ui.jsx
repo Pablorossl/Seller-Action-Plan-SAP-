@@ -79,6 +79,10 @@ const paths = {
   ),
   arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  attachment: <path d="m21.4 11.6-8.8 8.8a6 6 0 0 1-8.5-8.5l8.8-8.8a4 4 0 0 1 5.7 5.7l-8.8 8.8a2 2 0 0 1-2.8-2.8l8.2-8.2" />,
+  file: <path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-6-6 6 6h-6V3ZM8 13h8m-8 4h6" />,
+  download: <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />,
+  expand: <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" />,
   search: (
     <>
       <circle cx="10.5" cy="10.5" r="6.5" />
@@ -507,7 +511,7 @@ export function useMutation(onSuccess) {
   const [error, setError] = useState(null);
   const lock = useRef(false);
   const attempt = useRef(null);
-  async function submit(url, data, method = "POST") {
+  async function submit(url, data, method = "POST", signatureData = data) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -515,7 +519,7 @@ export function useMutation(onSuccess) {
     try {
       // Un reintento con los mismos datos conserva su clave, incluso si se perdió
       // la respuesta. Modificar el formulario inicia una operación diferente.
-      const signature = JSON.stringify([url, method, data]);
+      const signature = JSON.stringify([url, method, signatureData]);
       if (attempt.current?.signature !== signature)
         attempt.current = { signature, key: crypto.randomUUID() };
       const result = await api(url, { method, data, idempotencyKey: attempt.current.key });

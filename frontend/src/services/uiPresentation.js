@@ -1,7 +1,8 @@
 // Presentation only: the server's validation text and pagination remain authoritative.
 const fieldLabels = Object.freeze({
   title: "Título del plan", seller: "Vendedor", problem: "Problema identificado",
-  root_cause: "Causa raíz", evidence: "Evidencia del diagnóstico", objective: "Objetivo de mejora",
+  root_cause: "Causa raíz", evidence: "Evidencia del diagnóstico",
+  evidence_files: "Archivos adjuntos", remove_evidence_ids: "Archivos adjuntos",
   responsible: "Responsable", period_start: "Inicio del periodo", period_end: "Fin del periodo",
   due_date: "Fecha objetivo del plan", next_review_on: "Próxima revisión", status: "Estado",
   metrics: "Indicadores y objetivos", baseline: "Observación inicial", target_value: "Valor objetivo",

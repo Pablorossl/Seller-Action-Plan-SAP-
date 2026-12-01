@@ -77,8 +77,7 @@ def run_flow(*, base, username, password, other_username, other_password,
         page.locator("section").filter(has=page.get_by_role("heading", name="Indicadores de calidad")).screenshot(path=str(artifacts / "indicadores.png"))
         page.get_by_role("link", name="Crear plan", exact=True).click()
         for label, value in {"Título del plan": title, "Problema identificado": "Incidencias del 6% en pedidos ficticios.",
-            "Causa raíz": "Embalaje insuficiente.", "Evidencia del diagnóstico": "100 pedidos ficticios.",
-            "Objetivo de mejora": "Alcanzar el 3% de incidencias."}.items():
+            "Causa raíz": "Embalaje insuficiente.", "Evidencia del diagnóstico": "100 pedidos ficticios."}.items():
             page.get_by_label(label, exact=False).fill(value)
         page.get_by_label("Objetivo · %").fill("7")
         page.get_by_label("Fecha objetivo del plan").fill(due)

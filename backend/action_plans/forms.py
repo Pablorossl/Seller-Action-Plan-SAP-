@@ -27,6 +27,8 @@ class ImprovementPlanForm(RevisionForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if "evidence" in self.fields:
+            self.fields["evidence"].required = not (self.instance.pk and self.instance.evidence_attachments.exists())
         if "status" in self.fields:
             self.fields["status"].choices = [choice for choice in PlanStatus.choices if choice[0] not in (PlanStatus.CLOSED, PlanStatus.CANCELLED)]
 

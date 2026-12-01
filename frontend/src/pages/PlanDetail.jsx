@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { EvidenceAttachments } from "../components/EvidenceAttachments.jsx";
 import { useUnsavedChanges } from "../components/UnsavedChanges.jsx";
 import {
   Avatar,
@@ -653,13 +654,10 @@ export function PlanDetail({ user, params, resource }) {
                       <h3>Causa raíz</h3>
                       <p className="preserve">{plan.root_cause}</p>
                     </div>
-                    <div>
-                      <h3>Evidencias</h3>
-                      <p className="preserve">{plan.evidence}</p>
-                    </div>
-                    <div>
-                      <h3>Objetivo de mejora</h3>
-                      <p className="preserve">{plan.objective}</p>
+                    <div className="diagnosis-evidence">
+                      <h3>Evidencia del diagnóstico</h3>
+                      {plan.evidence && <p className="preserve">{plan.evidence}</p>}
+                      <EvidenceAttachments attachments={plan.evidence_attachments} />
                     </div>
                   </div>
                   <Comparison plan={plan} />

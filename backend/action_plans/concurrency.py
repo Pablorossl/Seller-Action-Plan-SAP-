@@ -28,12 +28,22 @@ def lock_plan(user, pk):
     return get_object_or_404(ImprovementPlan.objects.select_for_update(), pk=pk, seller=seller, created_by=user)
 
 
-def request_identity(request):
+def request_identity(request, *, data=None, evidence_files=()):
     key = request.headers.get("Idempotency-Key")
     if not key:
         return {}
     key = serializers.UUIDField().run_validation(key)
-    content = json.dumps([request.user.pk, request.path, request.data], sort_keys=True, separators=(",", ":"))
+    data = request.data if data is None else data
+    if evidence_files:
+        fingerprints = []
+        for file in evidence_files:
+            digest = hashlib.sha256()
+            for chunk in file.chunks():
+                digest.update(chunk)
+            file.seek(0)
+            fingerprints.append([file.name, digest.hexdigest()])
+        data = {**data, "evidence_files": fingerprints}
+    content = json.dumps([request.user.pk, request.path, data], sort_keys=True, separators=(",", ":"))
     return {"request_key": key, "request_hash": hashlib.sha256(content.encode()).hexdigest()}
 
 

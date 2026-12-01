@@ -29,8 +29,8 @@ class ImprovementPlan(models.Model):
     period_start = models.DateField("inicio del periodo de referencia")
     period_end = models.DateField("fin del periodo de referencia")
     root_cause = models.TextField("causa raíz")
-    evidence = models.TextField("evidencia del diagnóstico")
-    objective = models.TextField("objetivo de mejora")
+    evidence = models.TextField("evidencia del diagnóstico", blank=True)
+    objective = models.TextField("objetivo de mejora", blank=True, editable=False)
     responsible = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="assigned_plans", verbose_name="responsable del seguimiento")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
@@ -121,6 +121,29 @@ class ImprovementPlan(models.Model):
                 if kwargs.get("update_fields") is not None:
                     kwargs["update_fields"] = set(kwargs["update_fields"]) | {"revision"}
             return super().save(*args, **kwargs)
+
+
+class PlanEvidenceAttachment(models.Model):
+    plan = models.ForeignKey(ImprovementPlan, on_delete=models.CASCADE, related_name="evidence_attachments")
+    name = models.CharField(max_length=255)
+    size = models.PositiveIntegerField()
+    image_type = models.CharField(max_length=16, blank=True)
+    content = models.BinaryField()
+
+    class Meta:
+        ordering = ["id"]
+
+    @staticmethod
+    def image_type_for(content):
+        if content.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "image/png"
+        if content.startswith(b"\xff\xd8\xff"):
+            return "image/jpeg"
+        if content.startswith((b"GIF87a", b"GIF89a")):
+            return "image/gif"
+        if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+            return "image/webp"
+        return ""
 
 
 class PlanChild(models.Model):
