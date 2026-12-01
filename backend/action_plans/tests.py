@@ -351,15 +351,28 @@ class PlanTests(TestCase):
 
     def test_full_acceptance_flow_through_admin_forms(self):
         self.client.force_login(self.agent)
-        response = self.client.post(reverse("admin:action_plans_improvementplan_add"), {
-            "seller": self.seller.pk, "title": "Plan desde Admin", "problem": "Incidencias 6%", "period_start": "2026-07-01",
-            "period_end": "2026-07-31", "root_cause": "Recogidas tardías y embalajes sin revisión.", "evidence": "Muestra ficticia",
+        add_url = reverse("admin:action_plans_improvementplan_add")
+        form = self.client.get(add_url).context["adminform"].form
+        self.assertNotIn("period_start", form.fields)
+        self.assertNotIn("period_end", form.fields)
+        payload = {
+            "seller": self.seller.pk, "title": "Plan desde Admin", "problem": "Incidencias 6%",
+            "initial_observation": self.baseline.pk, "root_cause": "Recogidas tardías y embalajes sin revisión.", "evidence": "Muestra ficticia",
             "objective": "Reducir al 3%", "responsible": self.agent.pk, "due_date": "2026-12-31", "status": "draft",
             "created_by": self.other.pk, "_save": "Guardar",
-        })
+        }
+        invalid = self.client.post(add_url, payload | {"due_date": "2026-07-30"})
+        self.assertIn("due_date", invalid.context["adminform"].form.errors)
+        self.client.force_login(self.admin)
+        invalid = self.client.post(add_url, payload | {"seller": self.hidden.pk})
+        self.assertIn("initial_observation", invalid.context["adminform"].form.errors)
+        self.assertFalse(ImprovementPlan.objects.exists())
+        self.client.force_login(self.agent)
+        response = self.client.post(add_url, payload)
         self.assertEqual(response.status_code, 302, response.context and response.context["adminform"].form.errors)
         plan = ImprovementPlan.objects.get(title="Plan desde Admin")
         self.assertEqual(plan.created_by, self.agent)
+        self.assertEqual((plan.period_start, plan.period_end), (self.baseline.period_start, self.baseline.period_end))
         response = self.client.post(reverse("admin:action_plans_planmetric_add"), {
             "plan": plan.pk, "baseline": self.baseline.pk, "target_value": "3", "_save": "Guardar"})
         self.assertEqual(response.status_code, 302)

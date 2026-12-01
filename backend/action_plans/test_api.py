@@ -81,11 +81,34 @@ class PlanApiTests(TestCase):
         self.assertEqual(ImprovementPlan.objects.count(), 0)
         self.assertEqual(PlanMetric.objects.count(), 0)
 
+    def test_inferred_period_still_validates_deadlines_and_other_indicators(self):
+        self.login()
+        other_period = QualityMetric.objects.create(
+            seller=self.seller, policy=self.policy, channel="demo-fr",
+            period_start="2026-08-01", period_end="2026-08-31", order_count=100, value=Decimal("6"),
+        )
+        payload = self.payload()
+        del payload["period_start"], payload["period_end"]
+        for field in ("due_date", "next_review_on"):
+            with self.subTest(field=field):
+                response = self.post("/api/plans/", payload | {field: "2026-07-30"})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.json())
+        payload["metrics"].append({"baseline": other_period.pk, "target_value": "3"})
+        response = self.post("/api/plans/", payload)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("baseline", response.json()["metrics"]["1"])
+        self.assertFalse(ImprovementPlan.objects.exists())
+        self.assertFalse(PlanMetric.objects.exists())
+
     def test_full_api_acceptance_flow_and_persistence(self):
         self.login()
-        created = self.post("/api/plans/", self.payload(created_by=self.other.pk))
+        payload = self.payload(created_by=self.other.pk)
+        expected_period = (payload.pop("period_start"), payload.pop("period_end"))
+        created = self.post("/api/plans/", payload)
         self.assertEqual(created.status_code, 201, created.content)
         data = created.json()
+        self.assertEqual((data["period_start"], data["period_end"]), expected_period)
         pk, metric = data["id"], data["metrics"][0]["id"]
         path = f"/api/plans/{pk}/"
         self.assertEqual(ImprovementPlan.objects.get(pk=pk).created_by, self.agent)

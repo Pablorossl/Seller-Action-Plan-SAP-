@@ -60,7 +60,9 @@ def navigation_flow(**args):
         creation = f"#/plans/new?seller={seller['id']}&metric={metric['id']}"
         page.goto(base + '/dashboard/' + creation)
         expect(page.get_by_label('Título del plan')).to_be_visible()
-        expect(page.get_by_label('Inicio del periodo de referencia')).to_have_value(metric['period_start'])
+        expect(page.get_by_label('Inicio del periodo de referencia')).to_have_count(0)
+        expect(page.get_by_label('Fin del periodo de referencia')).to_have_count(0)
+        expect(page.get_by_label('Objetivo · %')).to_be_visible()
         page.get_by_role('button', name='Cancelar', exact=True).click()
         expect(page.get_by_role('heading', name=seller['name'], exact=True)).to_be_visible()
         expect(page.get_by_role('dialog')).to_have_count(0)
@@ -112,6 +114,8 @@ def navigation_flow(**args):
         pid = int(page.url.split('#/plans/')[1])
         plan_url = page.url
         detail_url = base + f'/api/plans/{pid}/'
+        saved = context.request.get(detail_url).json()
+        assert (saved['period_start'], saved['period_end']) == (metric['period_start'], metric['period_end'])
         check('Crear correctamente: un único POST frente a doble envío y navegación sin aviso')
         edit()
         back_link().focus()

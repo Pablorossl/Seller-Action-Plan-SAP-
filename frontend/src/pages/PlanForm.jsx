@@ -101,8 +101,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
           [
             "title",
             "problem",
-            "period_start",
-            "period_end",
             "root_cause",
             "evidence",
             "objective",
@@ -116,8 +114,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
           root_cause: "",
           evidence: "",
           objective: "",
-          period_start: "",
-          period_end: "",
           due_date: "",
           next_review_on: "",
         },
@@ -167,20 +163,9 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
     api(`/api/metrics/${id}/`, { signal: controller.signal })
       .then((metric) => {
         if (String(metric.seller) !== String(sellerId)) return;
-        const metrics = [{ baseline: metric.id, target_value: "", metric }];
-        const initialForm = {
-          ...form,
-          period_start: metric.period_start,
-          period_end: metric.period_end,
-        };
-        setSelected(metrics);
-        setForm((f) => ({
-          ...f,
-          period_start: metric.period_start,
-          period_end: metric.period_end,
-        }));
-        guard.resetBaseline({ form: initialForm, responsible: responsible.id, seller: sellerId,
-          metrics: metrics.map(({ baseline, target_value }) => ({ baseline, target_value })) });
+        const initialMetric = { baseline: metric.id, target_value: "" };
+        guard.resetBaseline({ form, responsible: responsible.id, seller: sellerId, metrics: [initialMetric] });
+        setSelected([{ ...initialMetric, metric }]);
       })
       .catch((error) => {
         if (error.name !== "AbortError") setInitError(error);
@@ -196,12 +181,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
   });
   const chooseMetric = (metric) => {
     if (selected.some((m) => m.baseline === metric.id)) return;
-    if (!selected.length)
-      setForm((f) => ({
-        ...f,
-        period_start: metric.period_start,
-        period_end: metric.period_end,
-      }));
     setSelected([
       ...selected,
       { baseline: metric.id, target_value: "", metric },
@@ -294,11 +273,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
                     setSelectedSeller(s);
                     setSelected([]);
                     setMetricPage(1);
-                    setForm((f) => ({
-                      ...f,
-                      period_start: "",
-                      period_end: "",
-                    }));
                   }}
                 />
               )}
@@ -353,12 +327,13 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
             <div className="section-number">02</div>
             <div className="form-section-body">
               <h2 id={`${sectionPrefix}-metrics`} tabIndex={-1}>Medir la mejora</h2>
-              <p className="muted">
-                Selecciona uno o varios indicadores del mismo periodo. El objetivo
-                debe mejorar el valor inicial en la dirección del indicador; se comprobará al guardar.
-              </p>
               {!existing && (
                 <>
+                  <p className="muted">
+                    Selecciona al menos un indicador inicial. El plan toma sus fechas de esos datos,
+                    así que todos los indicadores deben corresponder al mismo periodo.
+                    Cada objetivo debe mejorar el valor inicial.
+                  </p>
                   {selectedSeller ? (
                     <Resource resource={metricResource}>
                       {(data) => (
@@ -457,27 +432,17 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
                 </>
               )}
               {existing && (
-                <p className="info-note">
-                  Los indicadores iniciales y su periodo se conservan para
-                  mantener la trazabilidad del plan.
-                </p>
+                <>
+                  <p className="info-note">
+                    Los indicadores iniciales y su periodo se conservan para
+                    mantener la trazabilidad del plan.
+                  </p>
+                  <div className="form-grid">
+                    <Field label="Inicio del periodo de referencia" type="date" readOnly value={existing.period_start} />
+                    <Field label="Fin del periodo de referencia" type="date" readOnly value={existing.period_end} />
+                  </div>
+                </>
               )}
-              <div className="form-grid">
-                <Field
-                  label="Inicio del periodo de referencia"
-                  required
-                  type="date"
-                  readOnly={!!existing}
-                  {...change("period_start")}
-                />
-                <Field
-                  label="Fin del periodo de referencia"
-                  required
-                  type="date"
-                  readOnly={!!existing}
-                  {...change("period_end")}
-                />
-              </div>
             </div>
           </section>
           <section className="panel form-panel">

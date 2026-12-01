@@ -115,11 +115,15 @@ class PlanDetailSerializer(PlanSummarySerializer):
 
 
 class PlanWriteSerializer(ValidatedModelSerializer):
-    metrics = serializers.ListField(child=serializers.DictField(), write_only=True, required=True, allow_empty=False)
+    metrics = serializers.ListField(
+        child=serializers.DictField(), write_only=True, required=True, allow_empty=False,
+        error_messages={"empty": "Selecciona al menos un indicador inicial para crear el plan."},
+    )
 
     class Meta:
         model = ImprovementPlan
         fields = ["seller", "title", "problem", "period_start", "period_end", "root_cause", "evidence", "objective", "responsible", "due_date", "next_review_on", "status", "metrics"]
+        extra_kwargs = {"period_start": {"required": False}, "period_end": {"required": False}}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -143,6 +147,9 @@ class PlanWriteSerializer(ValidatedModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         metrics = validated_data.pop("metrics")
+        baseline = metrics[0]["baseline"]
+        validated_data.setdefault("period_start", baseline.period_start)
+        validated_data.setdefault("period_end", baseline.period_end)
         plan = super().create(validated_data)
         for index, metric in enumerate(metrics):
             try:

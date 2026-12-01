@@ -1,6 +1,7 @@
 from django import forms
 
 from action_plans.models import ImprovementPlan, PlanStatus
+from quality.models import QualityMetric
 
 
 class RevisionForm(forms.ModelForm):
@@ -28,6 +29,29 @@ class ImprovementPlanForm(RevisionForm):
         super().__init__(*args, **kwargs)
         if "status" in self.fields:
             self.fields["status"].choices = [choice for choice in PlanStatus.choices if choice[0] not in (PlanStatus.CLOSED, PlanStatus.CANCELLED)]
+
+
+class ImprovementPlanAddForm(ImprovementPlanForm):
+    initial_observation = forms.ModelChoiceField(
+        queryset=QualityMetric.objects.none(),
+        label="Indicador inicial",
+        help_text="El plan toma las fechas del indicador seleccionado. Podrás añadir los objetivos al guardar el borrador.",
+    )
+
+    class Meta(ImprovementPlanForm.Meta):
+        exclude = ["period_start", "period_end"]
+
+    def clean(self):
+        data = super().clean()
+        seller = data.get("seller")
+        observation = data.get("initial_observation")
+        if seller and observation:
+            if observation.seller_id != seller.pk:
+                self.add_error("initial_observation", "El indicador debe pertenecer al vendedor del plan.")
+            else:
+                self.instance.period_start = observation.period_start
+                self.instance.period_end = observation.period_end
+        return data
 
 
 class ClosePlanForm(forms.Form):

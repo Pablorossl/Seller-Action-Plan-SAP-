@@ -75,7 +75,7 @@ Con un entorno activado, o en Windows, se puede usar `python` en lugar de `../.v
 ## Recorrido manual por Django Admin
 
 1. Un superusuario registra el vendedor ficticio, lo asigna al agente y añade una observación inicial de incidencias del 6%, canal y mes de referencia, con al menos 30 pedidos. Puede usarse una cuenta existente configurada con el comando anterior.
-2. El agente entra en `/admin/` y crea un borrador en **Planes de mejora**, con diagnóstico, evidencia, periodo coincidente, responsable y plazo.
+2. El agente entra en `/admin/` y crea un borrador en **Planes de mejora**, con diagnóstico, evidencia, responsable y plazo. Selecciona la observación como **Indicador inicial** para que el plan tome sus fechas automáticamente.
 3. En **Objetivos por indicador**, selecciona ese plan y observación inicial, y fija `3` como objetivo. La unidad se conserva desde el indicador.
 4. En **Acciones del plan**, crea al menos dos acciones con equipo y fechas dentro del plazo del plan. Una puede ser correctiva y otra preventiva.
 5. Cambia el plan a **En progreso**. Completa una acción indicando fecha y evidencia.

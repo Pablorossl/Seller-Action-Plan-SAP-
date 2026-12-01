@@ -9,7 +9,7 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html_join
 
-from action_plans.forms import ClosePlanForm, ImprovementPlanForm, RevisionForm
+from action_plans.forms import ClosePlanForm, ImprovementPlanAddForm, ImprovementPlanForm, RevisionForm
 from action_plans.models import FINAL_STATUSES, ImprovementPlan, PlanAction, PlanMetric, PlanReview
 from action_plans.services import close_plan, evaluate_plan, plans_with_history, visible_plans
 from quality.models import QualityMetric
@@ -102,6 +102,28 @@ class ImprovementPlanAdmin(ScopedPlanAdmin):
     list_filter = ["status"]
     search_fields = ["title", "seller__name", "seller__reference"]
     readonly_fields = ["created_by", "created_at", "closed_at", "closure_notes", "measured_result", "action_summary", "related_records"]
+
+    def get_exclude(self, request, obj=None):
+        excluded = super().get_exclude(request, obj)
+        if obj is None:
+            return [*(excluded or []), *ImprovementPlanAddForm.Meta.exclude]
+        return excluded
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        if obj is not None:
+            return super().get_form(request, obj, change, **kwargs)
+        form = super().get_form(request, obj, change, form=ImprovementPlanAddForm, **kwargs)
+        form.base_fields["initial_observation"].queryset = QualityMetric.objects.filter(
+            seller__in=admin_sellers(request.user), period_end__lte=timezone.localdate(),
+        ).select_related("seller", "policy")
+        return form
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        if obj is None:
+            fields.remove("initial_observation")
+            fields.insert(fields.index("seller") + 1, "initial_observation")
+        return fields
 
     def get_queryset(self, request):
         return plans_with_history(super().get_queryset(request))
