@@ -94,8 +94,11 @@ def main():
                 page.screenshot(path=str(ARTIFACTS / "fase-2-vendedor.png"), full_page=True)
                 page.get_by_role("link", name="Crear plan", exact=True).click()
                 expect(page.get_by_role("heading", name="Cada mejora empieza con un plan")).to_be_visible()
-                for label, text in {"Título del plan": "Reducir incidencias del 6% al 3%", "Problema identificado": "Incidencias del 6% en los pedidos ficticios.", "Causa raíz": "Embalaje insuficiente.", "Evidencia del diagnóstico": "100 pedidos de prueba."}.items():
+                for label, text in {"Título del plan": "Reducir incidencias del 6% al 3%", "Problema identificado": "Incidencias del 6% en los pedidos ficticios.", "Causa raíz": "Embalaje insuficiente."}.items():
                     page.get_by_label(label, exact=False).fill(text)
+                page.get_by_label("Adjuntar archivos y capturas").set_input_files({
+                    "name": "Pedidos.txt", "mimeType": "text/plain", "buffer": b"100 pedidos de prueba.",
+                })
                 page.get_by_label("Objetivo · %").fill("7")
                 page.get_by_label("Fecha objetivo del plan").fill("2026-12-31")
                 page.get_by_label("Próxima revisión").fill("2026-10-23")

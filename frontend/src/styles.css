@@ -1764,6 +1764,11 @@ code {
   border: 1px dashed var(--control-border);
   border-radius: var(--radius-surface);
 }
+.evidence-upload h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-control);
+  font-weight: var(--weight-heading);
+}
 .evidence-upload input[type="file"] {
   min-height: 0;
 }

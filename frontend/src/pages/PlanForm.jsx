@@ -108,7 +108,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
             "title",
             "problem",
             "root_cause",
-            "evidence",
             "due_date",
             "next_review_on",
           ].map((key) => [key, existing[key] || ""]),
@@ -117,7 +116,6 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
           title: "",
           problem: "",
           root_cause: "",
-          evidence: "",
           due_date: "",
           next_review_on: "",
         },
@@ -129,6 +127,7 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
     .filter((file) => !removedEvidence.includes(file.id));
   const attachments = [...savedAttachments, ...uploads];
   const attachmentBytes = attachments.reduce((total, file) => total + file.size, 0);
+  const requiresEvidenceFile = !existing?.evidence?.trim();
   const [selected, setSelected] = useState([]);
   const [metricPage, setMetricPage] = useState(1);
   const [initError, setInitError] = useState(null);
@@ -227,6 +226,11 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
   };
   const submit = (e) => {
     e.preventDefault();
+    if (requiresEvidenceFile && !attachments.length) {
+      setAttachmentError("Para guardar el plan, añade al menos un adjunto.");
+      fileInput.current?.focus();
+      return;
+    }
     const payload = {
       ...form,
       ...(existing ? { revision: existing.revision } : {}),
@@ -293,7 +297,7 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
         )}
       </ol>
       </nav>
-      <form className="plan-form" onSubmit={submit}>
+      <form className="plan-form" onSubmit={submit} onPaste={pasteAttachments}>
         <FormError error={mutation.error} />
         <fieldset disabled={mutation.busy}>
           <section className="panel form-panel">
@@ -348,42 +352,41 @@ export function PlanForm({ user, params, existing, onSaved, onCancel }) {
                   />
                 </Field>
               </div>
-              <div onPaste={pasteAttachments}>
-                <Field label="Evidencia del diagnóstico" {...change("evidence")}>
-                  <textarea rows="2" placeholder="Datos, muestras o referencias que sustentan el diagnóstico" />
-                </Field>
-                <div className="field evidence-upload">
-                  <input id={`${sectionPrefix}-attachments`} className="sr-only" ref={fileInput} type="file" multiple
-                    aria-describedby={`${sectionPrefix}-attachment-help${uploadFeedback ? ` ${sectionPrefix}-attachment-error` : ""}`}
-                    aria-invalid={Boolean(uploadFeedback)}
-                    onChange={(event) => { addAttachments(event.target.files); event.target.value = ""; }} />
-                  <label className="button secondary" htmlFor={`${sectionPrefix}-attachments`}>
-                    <Icon name="attachment" size={17} /> Adjuntar archivos y capturas
-                  </label>
-                  <small id={`${sectionPrefix}-attachment-help`}>
-                    Añade texto, selecciona archivos o pega una captura. Hasta 5 adjuntos y 4 MB en total.
-                  </small>
-                  {uploadFeedback && (
-                    <small id={`${sectionPrefix}-attachment-error`} className="field-error" role={attachmentError ? "status" : undefined}>{uploadFeedback}</small>
-                  )}
-                  {attachments.length > 0 && (
-                    <ul className="evidence-upload-list" aria-label="Archivos adjuntos del diagnóstico">
-                      {attachments.map((file) => (
-                        <li key={file.id}>
-                          <span className="evidence-file-icon"><Icon name="file" size={17} /></span>
-                          <div className="evidence-file-details">
-                            <strong>{file.name}</strong>
-                            <small>{evidenceFileSize(file.size)}</small>
-                          </div>
-                          <button type="button" className="button secondary compact"
-                            aria-label={`Quitar ${file.name}`} onClick={() => removeAttachment(file)}>
-                            Quitar
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              <div className="field evidence-upload" role="group" aria-labelledby={`${sectionPrefix}-evidence-title`}>
+                <h3 id={`${sectionPrefix}-evidence-title`}>
+                  Evidencia del diagnóstico{requiresEvidenceFile && <span aria-hidden="true"> *</span>}
+                </h3>
+                <input id={`${sectionPrefix}-attachments`} className="sr-only" ref={fileInput} type="file" multiple
+                  aria-describedby={`${sectionPrefix}-attachment-help${uploadFeedback ? ` ${sectionPrefix}-attachment-error` : ""}`}
+                  aria-invalid={Boolean(uploadFeedback)}
+                  onChange={(event) => { addAttachments(event.target.files); event.target.value = ""; }} />
+                <label className="button secondary" htmlFor={`${sectionPrefix}-attachments`}>
+                  <Icon name="attachment" size={17} /> Adjuntar archivos y capturas
+                </label>
+                <small id={`${sectionPrefix}-attachment-help`}>
+                  {requiresEvidenceFile ? "Adjunta al menos un archivo o pega una captura." : "Selecciona archivos o pega una captura."}
+                  {" "}Hasta 5 adjuntos y 4 MB en total.
+                </small>
+                {uploadFeedback && (
+                  <small id={`${sectionPrefix}-attachment-error`} className="field-error" role={attachmentError ? "status" : undefined}>{uploadFeedback}</small>
+                )}
+                {attachments.length > 0 && (
+                  <ul className="evidence-upload-list" aria-label="Archivos adjuntos del diagnóstico">
+                    {attachments.map((file) => (
+                      <li key={file.id}>
+                        <span className="evidence-file-icon"><Icon name="file" size={17} /></span>
+                        <div className="evidence-file-details">
+                          <strong>{file.name}</strong>
+                          <small>{evidenceFileSize(file.size)}</small>
+                        </div>
+                        <button type="button" className="button secondary compact"
+                          aria-label={`Quitar ${file.name}`} onClick={() => removeAttachment(file)}>
+                          Quitar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           </section>

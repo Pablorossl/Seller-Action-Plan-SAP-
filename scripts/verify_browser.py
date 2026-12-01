@@ -77,8 +77,12 @@ def run_flow(*, base, username, password, other_username, other_password,
         page.locator("section").filter(has=page.get_by_role("heading", name="Indicadores de calidad")).screenshot(path=str(artifacts / "indicadores.png"))
         page.get_by_role("link", name="Crear plan", exact=True).click()
         for label, value in {"Título del plan": title, "Problema identificado": "Incidencias del 6% en pedidos ficticios.",
-            "Causa raíz": "Embalaje insuficiente.", "Evidencia del diagnóstico": "100 pedidos ficticios."}.items():
+            "Causa raíz": "Embalaje insuficiente."}.items():
             page.get_by_label(label, exact=False).fill(value)
+        expect(page.get_by_role("textbox", name="Evidencia del diagnóstico")).to_have_count(0)
+        page.get_by_label("Adjuntar archivos y capturas").set_input_files({
+            "name": "Muestra de pedidos.txt", "mimeType": "text/plain", "buffer": b"100 pedidos ficticios.",
+        })
         page.get_by_label("Objetivo · %").fill("7")
         page.get_by_label("Fecha objetivo del plan").fill(due)
         page.get_by_label("Próxima revisión").fill(today)
@@ -91,6 +95,7 @@ def run_flow(*, base, username, password, other_username, other_password,
         page.get_by_label("Objetivo · %").fill("3")
         page.get_by_role("button", name="Crear borrador").click()
         expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name="Descargar Muestra de pedidos.txt")).to_be_visible()
         plan_url = page.url
         plan_id = int(urlsplit(plan_url).fragment.split("/")[-1])
         page.screenshot(path=str(artifacts / "detalle-plan.png"), full_page=True)

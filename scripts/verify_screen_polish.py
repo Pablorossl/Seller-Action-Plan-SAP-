@@ -204,7 +204,9 @@ def screen_flow(*, base, username, password, artifacts, local_tls=False, strict=
             page.get_by_role('button', name='Cancelar', exact=True).click()
             if width == 1440:
                 page.get_by_role('button', name='Editar plan', exact=True).click()
-                page.get_by_label('Evidencia del diagnóstico').fill(active['evidence'] + ' Comprobación ficticia de guardado.')
+                page.get_by_label('Adjuntar archivos y capturas').set_input_files({
+                    'name': 'Comprobación de guardado.txt', 'mimeType': 'text/plain', 'buffer': b'Evidencia ficticia.',
+                })
                 page.get_by_role('button', name='Guardar cambios', exact=True).click()
                 expect(page.locator('.success-notice')).to_be_visible(); record('success')
             go(f"/plans/{created[0]['id']}"); record('plan-draft')

@@ -93,8 +93,11 @@ def navigation_flow(**args):
         check('Atrás: continuar/restaurar URL, descartar y Adelante sin borrador residual')
         title = 'QA Fase 1: navegación y conservación de texto ficticio'
         for label, value in {'Título del plan': title, 'Problema identificado': 'Incidencias ficticias 6%.',
-            'Causa raíz': 'Embalaje ficticio.', 'Evidencia del diagnóstico': '100 pedidos ficticios.'}.items():
+            'Causa raíz': 'Embalaje ficticio.'}.items():
             page.get_by_label(label, exact=False).fill(value)
+        page.get_by_label('Adjuntar archivos y capturas').set_input_files({
+            'name': 'Pedidos.txt', 'mimeType': 'text/plain', 'buffer': b'100 pedidos ficticios.',
+        })
         page.get_by_label('Objetivo · %').fill('7')
         page.get_by_label('Fecha objetivo del plan').fill((date.today() + timedelta(days=30)).isoformat())
         page.get_by_role('button', name='Crear borrador').click()

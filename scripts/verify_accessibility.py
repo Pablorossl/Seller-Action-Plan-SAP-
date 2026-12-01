@@ -208,8 +208,11 @@ def keyboard_flow(*,base,username,password,artifacts,local_tls=False,strict=True
             scan('create')
             title='QA teclado '+uuid4().hex[:6]
             for label,text in [('Título del plan',title),('Problema identificado','Incidencias ficticias del seis por ciento.'),
-                               ('Causa raíz','Embalaje ficticio insuficiente.'),('Evidencia del diagnóstico','Cien pedidos ficticios.')]:
+                               ('Causa raíz','Embalaje ficticio insuficiente.')]:
                 type_text(page.get_by_label(label,exact=False),text)
+            with page.expect_file_chooser() as picker:
+                activate(page.get_by_label('Adjuntar archivos y capturas'))
+            picker.value.set_files({'name':'Pedidos.txt','mimeType':'text/plain','buffer':b'Cien pedidos ficticios.'})
             type_text(page.get_by_label('Objetivo · %'),'7')
             due=(date.today()+timedelta(days=30)).isoformat()
             type_date(page.get_by_label('Fecha objetivo del plan'),due)
