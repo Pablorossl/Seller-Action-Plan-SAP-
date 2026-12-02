@@ -254,7 +254,28 @@ class PlanApiTests(TestCase):
         self.assertEqual(self.post(path + "close/", {"notes": "", "confirm": True}).status_code, 400)
         self.assertEqual(self.patch(path, {"seller": self.hidden.pk}).status_code, 400)
         self.assertEqual(self.patch(path, {"status": "closed"}).status_code, 400)
-        self.assertEqual(self.client.delete(path).status_code, 405)
+        self.assertEqual(self.client.delete(path).status_code, 400)
+        self.assertTrue(ImprovementPlan.objects.filter(pk=plan.pk).exists())
+
+    def test_delete_finalized_plan_removes_history_and_attachments(self):
+        self.login()
+        plan, metric, action = self.ready_plan()
+        review = self.review(metric)
+        correction = self.review(metric, supersedes=review, correction_reason="Corrección de la muestra.")
+        attachment = plan.evidence_attachments.create(name="captura.png", size=1, content=b"x")
+        path = f"/api/plans/{plan.pk}/"
+        response = self.post(path + "close/", {"confirm": True, "notes": "Evaluación terminada."})
+        self.assertEqual(response.status_code, 200, response.content)
+
+        self.login(self.other)
+        self.assertEqual(self.client.delete(path).status_code, 404)
+        self.login()
+        response = self.client.delete(path)
+        self.assertEqual(response.status_code, 204, response.content)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        for obj in (plan, metric, action, review, correction, attachment):
+            self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists())
+        self.assertTrue(QualityMetric.objects.filter(pk=self.baseline.pk).exists())
 
     def test_dashboard_deadlines_counts_and_final_plan_exclusion(self):
         self.login()

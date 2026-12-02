@@ -84,6 +84,34 @@ function Comparison({ plan, compact = false }) {
   );
 }
 
+function DeletePlanDialog({ plan, close }) {
+  const mutation = useMutation(() => { location.hash = "#/plans"; });
+  const descriptionId = React.useId();
+  return (
+    <Modal title="Eliminar plan" close={close} busy={mutation.busy}
+      initialFocus="[data-cancel-delete]" descriptionId={descriptionId}>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        mutation.submit(`/api/plans/${plan.id}/`, undefined, "DELETE");
+      }}>
+        <p id={descriptionId}>
+          Se eliminarán permanentemente «{plan.title}», su historial y sus archivos adjuntos.
+        </p>
+        <FormError error={mutation.error} />
+        <div className="form-actions">
+          <button type="button" className="button secondary" onClick={close}
+            disabled={mutation.busy} data-cancel-delete>
+            Cancelar
+          </button>
+          <button type="submit" className="button primary" disabled={mutation.busy}>
+            {mutation.busy ? "Eliminando…" : "Eliminar definitivamente"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function MetricForm({ plan, metric, done, close: onClose }) {
   const mutation = useMutation(done);
   const [page, setPage] = useState(1);
@@ -608,6 +636,11 @@ export function PlanDetail({ user, params, resource }) {
                   <Icon name="check" size={17} />
                 </button>
               )}
+              {closed && user.permissions.change_improvementplan && user.permissions.close_improvementplan && (
+                <button type="button" className="button secondary" onClick={() => setModal({ type: "delete" })}>
+                  Eliminar plan
+                </button>
+              )}
             </PageHeading>
             <div className={notice ? "success-notice" : undefined}>
               {notice && <Icon name="check" size={18} />}
@@ -1016,6 +1049,7 @@ export function PlanDetail({ user, params, resource }) {
             {modal?.type === "close" && (
               <CloseForm plan={plan} done={(plan) => done(plan, "Plan finalizado. Consulta el resultado al cierre.")} close={() => setModal(null)} />
             )}
+            {modal?.type === "delete" && <DeletePlanDialog plan={plan} close={() => setModal(null)} />}
           </>
         );
       }}

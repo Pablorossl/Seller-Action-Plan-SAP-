@@ -19,7 +19,7 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from action_plans.models import FINAL_STATUSES, ImprovementPlan, PlanAction, PlanEvidenceAttachment, PlanMetric
+from action_plans.models import FINAL_STATUSES, ImprovementPlan, PlanAction, PlanEvidenceAttachment, PlanMetric, PlanReview
 from action_plans.concurrency import check_revision, lock_plan, previous_request, request_identity
 from action_plans.serializers import MetricInputSerializer, PlanActionSerializer, PlanDetailSerializer, PlanReviewSerializer, PlanSummarySerializer, PlanWriteSerializer, model_error
 from action_plans.services import close_plan, plans_with_history, visible_plans
@@ -66,7 +66,7 @@ class PlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
     pagination_class = WorkspacePagination
     filter_backends = [SearchFilter]
     search_fields = ["title", "seller__name", "seller__reference", "responsible__username"]
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
@@ -128,6 +128,23 @@ class PlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return self.render_plan(plan.pk)
+
+    @transaction.atomic
+    def destroy(self, request, pk=None):
+        require(request.user, "change_improvementplan", "close_improvementplan")
+        plan = lock_plan(request.user, pk)
+        if plan.status not in FINAL_STATUSES:
+            raise serializers.ValidationError("Finaliza el plan antes de eliminarlo.")
+
+        # Las rectificaciones protegen la revisión anterior. Borrar desde
+        # la última permite conservar esa protección en las demás operaciones.
+        reviews = PlanReview.objects.filter(plan_metric__plan=plan)
+        while reviews.filter(rectification__isnull=True).delete()[0]:
+            pass
+        plan.metrics.all().delete()
+        plan.actions.all().delete()
+        plan.delete()  # Las capturas y los demás adjuntos se eliminan en cascada.
+        return Response(status=204)
 
     @action(detail=True, methods=["get"], url_path=r"evidence/(?P<attachment_id>[0-9]+)")
     def evidence_attachment(self, request, pk=None, attachment_id=None):
