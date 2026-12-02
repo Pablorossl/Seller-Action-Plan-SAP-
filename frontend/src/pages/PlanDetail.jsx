@@ -636,7 +636,8 @@ export function PlanDetail({ user, params, resource }) {
                   <Icon name="check" size={17} />
                 </button>
               )}
-              {closed && user.permissions.change_improvementplan && user.permissions.close_improvementplan && (
+              {closed && (user.role === "ADMIN" || plan.created_by === user.id) &&
+                user.permissions.change_improvementplan && user.permissions.close_improvementplan && (
                 <button type="button" className="button secondary" onClick={() => setModal({ type: "delete" })}>
                   Eliminar plan
                 </button>

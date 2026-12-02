@@ -476,7 +476,7 @@ export function Sellers() {
                           <td>
                             <code>{s.reference}</code>
                           </td>
-                          <td>{s.owner_name}</td>
+                          <td>{s.owner_name || "Sin asignar"}</td>
                           <td>{date(s.created_at)}</td>
                           <td>
                             <a className="text-link" href={sellerUrl(s.id)}>
@@ -628,7 +628,7 @@ export function SellerDetail({ id, user, seller }) {
           <PageHeading
             eyebrow={`VENDEDOR · ${s.reference}`}
             title={s.name}
-            description={`Agente asignado: ${s.owner_name} · Registrado el ${date(s.created_at)}`}
+            description={`${s.owner_name ? `Responsable: ${s.owner_name}` : "Sin asignar"} · Registrado el ${date(s.created_at)}`}
           >
             {canCreate && (
               <div className="context-action">

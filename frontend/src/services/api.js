@@ -30,7 +30,10 @@ export function localPath(path) {
 }
 
 function checkSession(response) {
-  if (response.headers?.get("X-SAP-Session") === "expired") {
+  const session = response.headers?.get("X-SAP-Session");
+  if (session === "password-change-required") {
+    window.location.replace("/accounts/password-change/");
+  } else if (session === "expired") {
     window.location.replace("/accounts/login/?next=" + encodeURIComponent(window.location.pathname + window.location.hash));
   }
 }

@@ -57,9 +57,9 @@ Esta última validación entre versiones y los rangos dependientes de la políti
 
 ## Acceso y límites de confianza
 
-`IsMarketplaceAgent` controla el rol en la API. `visible_sellers()` limita las consultas del agente a `owner=user`, también en detalles, métricas y escrituras. La creación API asigna el propietario en el servidor. Reasignar vendedores requiere superusuario desde Admin. La administración de vendedores, políticas e indicadores permanece reservada a superusuarios. El Admin de planes permite agentes con grupo, `is_staff` y permisos Django explícitos; sus listados, detalles, referencias y escrituras se limitan a los vendedores accesibles.
+`IsMarketplaceAgent` admite administradores SAP y agentes. `visible_sellers()` concede acceso global al administrador y limita al agente a `owner=user`. Las consultas de planes, indicadores y evidencias aplican ese alcance también en las rutas de detalle y escrituras. Las escrituras de planes mantienen los permisos Django y las reglas de dominio.
 
-No hay cuentas de vendedor en el MVP. Un agente puede crear vendedores propios; no puede cambiar el propietario por JSON. El borrado con indicadores o planes devuelve `409`. Los planes no cambian de vendedor; una reasignación administrativa de un vendedor transfiere el acceso a su histórico y conserva sus autores.
+La gestión de usuarios y asignaciones está en el espacio de trabajo de SAP. El backend reserva los cambios de asignación al rol ADMIN, bloquea los registros del lote y registra cada transición. La reasignación cambia el responsable del vendedor y transfiere el acceso a su histórico, conservando la relación de cada plan con el vendedor y su autor. [Gestión de usuarios y asignaciones](gestion-de-usuarios.md).
 
 ## React y plantillas
 

@@ -220,7 +220,7 @@ python manage.py seed_demo --owner TU_USUARIO
 
 Sustituye `TU_USUARIO` por el nombre que acabas de crear. La contraseña se introduce interactivamente y nunca se incluye en el repositorio. `seed_demo` añade el grupo `Marketplace Agent` al usuario indicado y crea **dos vendedores, siete políticas y catorce observaciones** ficticias de septiembre de 2026. Puede repetirse sin duplicar datos; no reasigna una demo de otro usuario. Solo funciona con `DEBUG=True` y no crea contraseñas ni usuarios.
 
-Para dar de alta a un agente, abre **Gestión de usuarios** en SAP con una cuenta administradora. Crea la cuenta, selecciona **Ver tiendas** y asigna las tiendas que gestionará. La guía de primera sesión queda disponible en el menú de ayuda.
+Para dar de alta a un agente, abre **Gestión de usuarios** con una cuenta administradora. Crea la cuenta y comparte el nombre de usuario generado y la contraseña inicial. SAP exigirá cambiarla en el primer acceso. En **Asignación de vendedores**, busca o filtra el catálogo, selecciona los vendedores y confirma el destino. [Gestión de usuarios y asignaciones](docs/gestion-de-usuarios.md).
 
 En cambios futuros de modelos:
 
@@ -280,18 +280,19 @@ Abre `http://127.0.0.1:8000/dashboard/` e inicia sesión. Si compilaste después
 
 ## API
 
-Autenticación por **cookie de sesión Django**, sin JWT ni Basic Auth. Se requiere superusuario o grupo `Marketplace Agent`. Las respuestas paginadas incluyen `count`, `next`, `previous` y `results`: 50 registros para vendedores/observaciones y 20 para planes/responsables. React solicita solo la página necesaria.
+Autenticación por **cookie de sesión Django**. El acceso a los datos requiere el rol ADMIN de SAP o el grupo `Marketplace Agent`. Las respuestas paginadas incluyen `count`, `next`, `previous` y `results`. Vendedores, observaciones e historial de asignaciones devuelven 50 registros por página. Planes y responsables devuelven 20.
 
 | Endpoint | Métodos | Comportamiento |
 | --- | --- | --- |
 | `/api/` | GET | Índice de endpoints, con rol autorizado |
 | `/api/sellers/` | GET, POST | Lista accesible; búsqueda `search`, filtro `active_plans=1/0`, paginación y número de planes abiertos; el alta requiere administración |
-| `/api/sellers/{id}/` | GET, PUT, PATCH, DELETE | Solo vendedor accesible; no permite reasignar `owner` |
+| `/api/sellers/{id}/` | GET, PUT, PATCH, DELETE | Consulta de vendedores accesibles y escritura reservada a ADMIN |
 | `/api/metrics/` | GET | Observaciones accesibles; filtros `seller` y `latest=1`, con clasificación del backend |
 | `/api/metrics/{id}/` | GET | Detalle de observación accesible |
 | `/api/workspace/` | GET | Sesión, capacidades y token CSRF |
-| `/api/users/`, `/api/users/{id}/` | GET, POST / PATCH | Directorio, alta y edición de agentes por ADMIN |
-| `/api/assignments/{id}/` | PATCH | Cambia el titular de la tienda comprobando su titular anterior |
+| `/api/users/`, `/api/users/{id}/` | GET, POST / PATCH | Directorio, alta, edición y estado de las cuentas por ADMIN |
+| `/api/assignments/`, `/api/assignments/{id}/` | PATCH | Asignación individual o por lote con comprobación del responsable anterior por ADMIN |
+| `/api/assignments/{id}/history/` | GET | Historial de asignación paginado por ADMIN |
 | `/api/onboarding/complete/` | POST | Guarda la finalización u omisión de la guía del usuario actual |
 | `/api/overview/` | GET | Resumen operativo, prioridades y revisiones |
 | `/api/responsibles/` | GET | Responsables autorizados, búsqueda y paginación |
@@ -323,9 +324,9 @@ Clasificaciones: `ok`, `alarm`, `suspension_threshold`, `insufficient_orders`, `
 
 | Rol | Capacidades actuales |
 | --- | --- |
-| Administrador SAP (`ADMIN`) | Gestión de agentes y asignaciones desde React. Evalúa sus tiendas y gestiona sus planes propios |
-| Superusuario Django | Todos los vendedores e indicadores; usuarios, grupos, asignaciones y políticas mediante Django Admin |
-| Marketplace Agent (incluye uso por Account Manager) | Consulta y mantenimiento de tiendas asignadas y lectura de indicadores; gestión React de planes con permisos explícitos; Admin solo si además tiene `is_staff` |
+| Administrador SAP (`ADMIN`) | Acceso global a cuentas, asignaciones, vendedores, indicadores y planes desde React |
+| Superusuario Django | Rol ADMIN en SAP y acceso adicional al sitio Django Admin |
+| Marketplace Agent (incluye uso por Account Manager) | Consulta de vendedores e indicadores asignados y gestión de sus planes con los permisos Django correspondientes |
 | Autenticado sin rol | Sin acceso a la API de dominio; portal sin vendedores |
 | Anónimo | Formulario de acceso; sin acceso a datos |
 
@@ -337,7 +338,7 @@ Compila React con `npm run build` y prepara la versión de Django correspondient
 
 La migración `sellers.0002_workspace_accounts` actualiza la fila de `evaluador` a `admin` y le asigna el perfil ADMIN de SAP. Conserva la clave primaria y el hash de Django. Si ambas identidades existen, la transacción se detiene para resolver la colisión. Si falta `evaluador`, se instala el esquema sin crear cuentas. Conserva una copia recuperable previa para revertir la migración de identidad.
 
-Cada tienda conserva un único titular y admite quedar sin asignar. Al transferirla, el nuevo titular puede consultar sus indicadores y crear planes. Los planes previos conservan su autor, acciones, revisiones y objetivos. Para acceder a un plan en el espacio personal se requieren simultáneamente la autoría y el acceso a la tienda.
+La migración `sellers.0003_seller_assignment_history` añade el historial de asignación y los controles de sesión de los usuarios nuevos. Cada vendedor admite un único responsable y puede quedar sin asignar. Una transferencia da acceso al nuevo responsable a los indicadores y planes existentes, conservando la autoría y el historial de cada plan.
 
 Tras el release, comprueba con las cuentas existentes que `admin` acepta la contraseña anterior y que el agente conserva sus tiendas y planes. El recorrido automatizado local con base temporal se ejecuta con `python3 scripts/verify_workspace.py` tras compilar React.
 

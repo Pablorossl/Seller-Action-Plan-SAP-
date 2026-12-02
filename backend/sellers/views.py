@@ -1,17 +1,20 @@
-from rest_framework import viewsets
-from rest_framework.filters import SearchFilter
 from django.db import transaction
-from django.shortcuts import get_object_or_404
 from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from rest_framework.response import Response
+from rest_framework import viewsets
 from rest_framework.exceptions import PermissionDenied
-from sellers.models import visible_sellers, is_workspace_admin
-from sellers.serializers import SellerSerializer
+from rest_framework.filters import SearchFilter
+from rest_framework.generics import get_object_or_404
+from rest_framework.response import Response
+
 from quality.models import MetricCode
+from sellers.assignments import assignment_event
+from sellers.models import is_workspace_admin, visible_sellers
+from sellers.permissions import lock_account_users
+from sellers.serializers import SellerSerializer
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -22,21 +25,34 @@ class SellerViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = visible_sellers(self.request.user).select_related("owner").annotate(
-            open_plans=Count("plans", filter=Q(plans__created_by=self.request.user) & ~Q(plans__status__in=["closed", "cancelled"])))
+            open_plans=Count("plans", filter=~Q(plans__status__in=["closed", "cancelled"])))
         if self.request.query_params.get("active_plans") == "1":
             qs = qs.filter(open_plans__gt=0)
         elif self.request.query_params.get("active_plans") == "0":
             qs = qs.filter(open_plans=0)
         return qs.order_by("name", "id")
 
-    def perform_create(self, serializer):
-        if not is_workspace_admin(self.request.user):
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        if not is_workspace_admin(request.user):
             raise PermissionDenied("Crear y asignar tiendas requiere administración.")
-        serializer.save(owner=self.request.user)
+        lock_account_users(request.user, None)
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        seller = serializer.save(owner=self.request.user)
+        assignment_event(seller, None, self.request.user).save()
+
+    def lock_for_management(self, request, pk):
+        if not is_workspace_admin(request.user):
+            get_object_or_404(visible_sellers(request.user), pk=pk)
+            raise PermissionDenied("Gestionar vendedores requiere administración.")
+        lock_account_users(request.user, None)
+        return get_object_or_404(visible_sellers(request.user).select_for_update(), pk=pk)
 
     @transaction.atomic
     def update(self, request, *args, **kwargs):
-        seller = get_object_or_404(visible_sellers(request.user).select_for_update(), pk=kwargs["pk"])
+        seller = self.lock_for_management(request, kwargs["pk"])
         serializer = self.get_serializer(seller, data=request.data, partial=kwargs.get("partial", False))
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -52,7 +68,7 @@ class SellerViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         try:
-            seller = get_object_or_404(visible_sellers(request.user).select_for_update(), pk=kwargs["pk"])
+            seller = self.lock_for_management(request, kwargs["pk"])
             seller.delete()
             return Response(status=204)
         except ProtectedError:

@@ -13,6 +13,7 @@ from action_plans import tests as phase1
 from action_plans.models import ImprovementPlan, PlanAction, PlanReview
 from action_plans.services import close_plan, evaluate_plan
 from action_plans.test_api import PlanApiTests
+from sellers.models import Seller, SellerAssignment
 
 
 @skipUnless(connection.vendor == "postgresql", "Requiere PostgreSQL; SQLite no acredita bloqueos de fila.")
@@ -160,6 +161,28 @@ class ConcurrencyTests(TransactionTestCase):
         client = Client()
         client.force_login(self.agent)
         self.assertEqual(client.patch(f"/api/plans/{plan.pk}/", {"title": "No autorizado"}, content_type="application/json").status_code, 404)
+
+    def test_competing_bulk_assignments_commit_only_one_batch_and_its_audit(self):
+        manager = get_user_model().objects.create_superuser(username="second-manager")
+        first, second = Client(), Client()
+        first.force_login(self.admin)
+        second.force_login(manager)
+        another = Seller.objects.create(name="Segundo vendedor", reference="BULK-2", owner=self.agent)
+        rows = [{"id": seller.pk, "previous_owner": self.agent.pk} for seller in (self.seller, another)]
+
+        def assign(client, owner, sellers):
+            return lambda: client.patch("/api/assignments/", {"owner": owner.pk, "sellers": sellers},
+                content_type="application/json").status_code
+
+        self.assertCountEqual(
+            self.concurrent(assign(first, self.other, rows), assign(second, manager, rows[::-1])),
+            [200, 409],
+        )
+        self.seller.refresh_from_db()
+        another.refresh_from_db()
+        self.assertEqual(self.seller.owner_id, another.owner_id)
+        self.assertEqual(set(SellerAssignment.objects.values_list("owner_id", flat=True)), {self.seller.owner_id})
+        self.assertEqual(SellerAssignment.objects.count(), 2)
 
     def test_api_competing_rectifications_and_originals(self):
         for rectify in (False, True):

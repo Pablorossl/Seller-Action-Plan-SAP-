@@ -8,7 +8,8 @@ export function Guide({ user, close }) {
   const [error, setError] = useState(null);
   const steps = [
     ["Bienvenido a Seller Action Plan", "En el dashboard puedes evaluar el rendimiento de tus vendedores y consultar qué requiere tu atención."],
-    ["Tus tiendas asignadas", user.role === "ADMIN" ? "Consulta tus tiendas en Vendedores. En Gestión de usuarios puedes distribuir tiendas entre las cuentas." : "Abre Vendedores para consultar las tiendas que te ha asignado el administrador y sus indicadores."],
+    [user.role === "ADMIN" ? "Asignación de vendedores" : "Tus vendedores asignados",
+      user.role === "ADMIN" ? "Consulta todos los vendedores y sus indicadores en Vendedores. En Gestión de usuarios puedes asignarlos a las cuentas." : "Abre Vendedores para consultar las tiendas que te ha asignado el administrador y sus indicadores."],
     ["Planes de mejora", user.permissions.add_improvementplan && user.permissions.add_planmetric ? "Desde la ficha de una tienda puedes crear un plan, definir objetivos y registrar acciones." : "Consulta los planes disponibles desde Planes de mejora."],
     ["Seguimiento y resultados", "En el detalle de cada plan puedes consultar su estado, las revisiones y la evolución de los indicadores."],
   ];

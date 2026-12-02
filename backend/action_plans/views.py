@@ -27,6 +27,7 @@ from quality.serializers import QualityMetricSerializer
 from quality.services import classify
 from quality.views import latest_metrics
 from sellers.models import visible_sellers, is_workspace_admin
+from sellers.permissions import has_plan_permissions
 
 
 class WorkspacePagination(PageNumberPagination):
@@ -34,7 +35,7 @@ class WorkspacePagination(PageNumberPagination):
 
 
 def require(user, *permissions):
-    if not user.has_perms([f"action_plans.{permission}" for permission in permissions]):
+    if not has_plan_permissions(user, *permissions):
         raise PermissionDenied("No tienes permiso para realizar esta operación.")
 
 
@@ -133,6 +134,8 @@ class PlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
     def destroy(self, request, pk=None):
         require(request.user, "change_improvementplan", "close_improvementplan")
         plan = lock_plan(request.user, pk)
+        if plan.created_by_id != request.user.pk and not is_workspace_admin(request.user):
+            raise PermissionDenied("Solo el autor o un administrador puede eliminar este plan.")
         if plan.status not in FINAL_STATUSES:
             raise serializers.ValidationError("Finaliza el plan antes de eliminarlo.")
 
@@ -246,7 +249,7 @@ def workspace(request):
         "role": "ADMIN" if is_workspace_admin(user) else "AGENT",
         "onboarding_pending": getattr(getattr(user, "workspace_profile", None), "onboarding_pending", False),
         "username": user.username, "csrf_token": get_token(request), "today": timezone.localdate(),
-        "permissions": {name: user.has_perm(f"action_plans.{name}") for name in names}})
+        "permissions": {name: has_plan_permissions(user, name) for name in names}})
 
 
 @never_cache
@@ -254,7 +257,7 @@ def workspace(request):
 def responsibles(request):
     require(request.user, "view_improvementplan")
     users = get_user_model().objects.filter(is_active=True)
-    if not request.user.is_superuser:
+    if not is_workspace_admin(request.user):
         users = users.filter(pk=request.user.pk)
     if request.query_params.get("search"):
         users = users.filter(username__icontains=request.query_params["search"])
@@ -268,7 +271,7 @@ def responsibles(request):
 def overview(request):
     today = timezone.localdate()
     sellers = visible_sellers(request.user)
-    plans = visible_plans(request.user) if request.user.has_perm("action_plans.view_improvementplan") else ImprovementPlan.objects.none()
+    plans = visible_plans(request.user) if has_plan_permissions(request.user, "view_improvementplan") else ImprovementPlan.objects.none()
     opened = plans.exclude(status__in=FINAL_STATUSES)
     actions = PlanAction.objects.filter(plan__in=opened, status__in=["pending", "in_progress"])
     reviews = opened.filter(Q(status="in_review") | Q(next_review_on__lte=today))

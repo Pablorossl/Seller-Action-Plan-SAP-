@@ -111,7 +111,11 @@ class ImprovementPlanAdmin(ScopedPlanAdmin):
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         if obj is not None:
-            return super().get_form(request, obj, change, **kwargs)
+            form = super().get_form(request, obj, change, **kwargs)
+            if "responsible" in form.base_fields:
+                field = form.base_fields["responsible"]
+                field.queryset = field.queryset | get_user_model().objects.filter(pk=obj.responsible_id)
+            return form
         form = super().get_form(request, obj, change, form=ImprovementPlanAddForm, **kwargs)
         form.base_fields["initial_observation"].queryset = QualityMetric.objects.filter(
             seller__in=admin_sellers(request.user), period_end__lte=timezone.localdate(),
@@ -185,7 +189,7 @@ class ImprovementPlanAdmin(ScopedPlanAdmin):
         form = ClosePlanForm(request.POST or None)
         if request.method == "POST" and form.is_valid():
             try:
-                close_plan(plan_id=plan.pk, actor=request.user, administrative=True, **form.cleaned_data)
+                close_plan(plan_id=plan.pk, actor=request.user, **form.cleaned_data)
             except ValidationError as exc:
                 form.add_error(None, exc)
             else:

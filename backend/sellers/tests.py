@@ -48,10 +48,10 @@ class AccessAndFlowTests(TestCase):
         self.assertEqual(self.api.get(f"/api/sellers/{self.hidden.pk}/").status_code, 404)
         self.assertEqual(self.api.get(f"/api/metrics/{self.hidden.metrics.first().pk}/").status_code, 404)
 
-    def test_admin_catalog_is_separate_from_personal_workspace(self):
+    def test_admin_catalog_and_workspace_include_all_sellers(self):
         self.api.force_login(self.admin)
-        self.assertEqual(self.api.get("/api/sellers/").json()["count"], 0)
-        self.assertEqual(self.api.get("/api/metrics/").json()["count"], 0)
+        self.assertEqual(self.api.get("/api/sellers/").json()["count"], 2)
+        self.assertEqual(self.api.get("/api/metrics/").json()["count"], 2)
         self.assertEqual(len(self.api.get("/api/users/").json()["sellers"]), 2)
 
     def test_staff_model_permissions_cannot_bypass_domain_admin_restriction(self):
@@ -59,11 +59,13 @@ class AccessAndFlowTests(TestCase):
 
         self.agent.is_staff = True
         self.agent.save()
-        self.agent.user_permissions.add(*Permission.objects.filter(content_type__app_label__in=["sellers", "quality"]))
+        self.agent.user_permissions.add(*Permission.objects.filter(content_type__app_label__in=["auth", "sellers", "quality"]))
         self.api.force_login(self.agent)
         self.assertEqual(self.api.get("/admin/sellers/seller/").status_code, 403)
         self.assertEqual(self.api.get("/admin/quality/qualitymetric/").status_code, 403)
         self.assertEqual(self.api.get("/admin/quality/thresholdpolicy/").status_code, 403)
+        self.assertEqual(self.api.get("/admin/auth/user/").status_code, 403)
+        self.assertEqual(self.api.get("/admin/auth/group/").status_code, 403)
 
     def test_seller_crud_persists_and_validates(self):
         self.api.force_login(self.agent)
@@ -84,8 +86,13 @@ class AccessAndFlowTests(TestCase):
     def test_cross_owner_writes_and_historical_deletion_are_blocked(self):
         self.api.force_login(self.agent)
         url = f"/api/sellers/{self.hidden.pk}/"
+        self.assertEqual(self.api.post("/api/sellers/", {"name": "Nueva", "reference": self.hidden.reference}).status_code, 403)
         self.assertEqual(self.api.patch(url, {"name": "Intrusión"}).status_code, 404)
+        self.assertEqual(self.api.patch("/api/sellers/invalido/", {"name": "Cambio"}).status_code, 404)
         self.assertEqual(self.api.delete(url).status_code, 404)
+        self.assertEqual(self.api.patch(f"/api/sellers/{self.seller.pk}/", {"name": "Cambio"}).status_code, 403)
+        self.assertEqual(self.api.delete(f"/api/sellers/{self.seller.pk}/").status_code, 403)
+        self.api.force_login(self.admin)
         self.assertEqual(self.api.delete(f"/api/sellers/{self.seller.pk}/").status_code, 409)
         self.assertEqual(self.api.post("/api/metrics/", {}).status_code, 405)
 

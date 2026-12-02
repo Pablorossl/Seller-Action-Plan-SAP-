@@ -2,6 +2,7 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
@@ -10,7 +11,7 @@ from action_plans.models import ImprovementPlan, PlanAction, PlanEvidenceAttachm
 from action_plans.services import evaluate_plan
 from quality.models import QualityMetric
 from quality.serializers import QualityMetricSerializer
-from sellers.models import visible_sellers
+from sellers.models import is_workspace_admin, visible_sellers
 
 
 def model_error(exc):
@@ -116,7 +117,7 @@ class PlanDetailSerializer(PlanSummarySerializer):
     evaluation = serializers.SerializerMethodField()
 
     class Meta(PlanSummarySerializer.Meta):
-        fields = PlanSummarySerializer.Meta.fields + ["problem", "root_cause", "evidence", "evidence_attachments", "period_start", "period_end", "closed_at", "closure_notes", "actions", "reviews", "evaluation"]
+        fields = PlanSummarySerializer.Meta.fields + ["created_by", "problem", "root_cause", "evidence", "evidence_attachments", "period_start", "period_end", "closed_at", "closure_notes", "actions", "reviews", "evaluation"]
 
     def get_evidence_attachments(self, obj):
         return PlanEvidenceAttachmentSerializer(obj.evidence_attachments.defer("content"), many=True).data
@@ -155,8 +156,12 @@ class PlanWriteSerializer(ValidatedModelSerializer):
         super().__init__(*args, **kwargs)
         user = self.context["request"].user
         self.fields["seller"].queryset = visible_sellers(user)
-        users = get_user_model().objects.filter(is_active=True)
-        self.fields["responsible"].queryset = users if user.is_superuser else users.filter(pk=user.pk)
+        eligible = Q(is_active=True)
+        if not is_workspace_admin(user):
+            eligible &= Q(pk=user.pk)
+        if self.instance:
+            eligible |= Q(pk=self.instance.responsible_id)
+        self.fields["responsible"].queryset = get_user_model().objects.filter(eligible)
 
     def validate_metrics(self, values):
         serializer = MetricInputSerializer(data=values, many=True, context=self.context)
