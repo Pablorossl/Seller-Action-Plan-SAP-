@@ -14,7 +14,7 @@ Un proyecto Vercel, preset **Django**, entrada `backend/config/wsgi.py` (`config
 
 `backend/build_vercel.py` instala y compila React con el lockfile y copia `frontend/dist/` a `backend/frontend_dist/`. Django carga su `index.html` como plantilla del dashboard autenticado; sólo `assets/` entra en estáticos. Las plantillas se incluyen explícitamente en la función. El CDN sirve `/static/`; las rutas `/accounts/`, `/dashboard/`, `/admin/` y `/api/` conservan el mismo origen y las sesiones Django. No configurar CORS ni una URL de API externa.
 
-Usuarios, sesiones, bloqueo de login y registros viven en PostgreSQL. Vercel no guarda datos persistentes en disco. No hay subida de archivos en SAP. El build y la importación WSGI **no migran, crean usuarios ni cargan semillas**.
+Usuarios, sesiones, bloqueo de login, registros y adjuntos de los planes viven en PostgreSQL. Vercel no guarda datos persistentes en disco. El build y la importación WSGI **no migran, crean usuarios ni cargan semillas**.
 
 La receta anterior de Render se conserva como antecedente en [despliegue.md](despliegue.md) y `render.yaml`; es de pago y no se utiliza en este procedimiento.
 
@@ -145,7 +145,7 @@ export DATABASE_URL
 python backend/manage.py check --deploy --fail-level WARNING
 # Consulta del estado; no aplica migraciones:
 python backend/manage.py showmigrations --plan
-# Este destino ya registra las 33 migraciones. No repetir migrate.
+# Si hay cambios pendientes, revisarlos según el procedimiento de release de abajo.
 # Solo después de autorizar el alta ficticia y confirmar de nuevo la base:
 python backend/manage.py create_demo_agent --username evaluador
 ```
@@ -166,13 +166,15 @@ exit
 
 Sin esa carga, la aplicación empieza vacía. La semilla conserva los registros existentes y no restaura modificaciones del evaluador. Compartir las credenciales sólo por el canal privado académico. No ejecutar `manage.py test` contra Production: las pruebas usan bases desechables y se ejecutan localmente/CI.
 
-Las actualizaciones siguen el mismo procedimiento de migraciones **una vez por release**, nunca por petición, importación o build. Revisar compatibilidad de esquema con la versión en servicio y guardar una copia privada antes de cambios. Los comandos de mantenimiento `clearsessions` o `axes_reset_username` también se ejecutan desde esta terminal con la URL directa cuando sean necesarios.
+Para cada versión que cambie el esquema, usa el código exacto que se publicará. Ejecuta `python backend/manage.py migrate --plan` contra la URL directa y revisa la compatibilidad con la versión en servicio. Tras guardar una copia privada y validar la migración en un entorno aislado, aplica el plan con `python backend/manage.py migrate --noinput`. Ejecuta `python backend/manage.py migrate --check` antes de publicar o promover la nueva versión. El build y el runtime de Vercel conservan la conexión pooled y el build está separado de la migración.
+
+El 02/12/2026, `/healthz/` devolvía 200 mientras el detalle de los planes fallaba con 500 porque faltaba `action_plans.0004_plan_evidence_attachments`. Se reprodujo el fallo en PostgreSQL aislado y se aplicó la migración en Neon tras guardar una copia privada. `migrate --check` terminó correctamente, se conservaron los siete planes y la vista de Django devolvió 200 para un plan existente al consultarlo en modo de solo lectura sobre Neon. En Vercel se verificaron el login público y el rechazo de acceso anónimo al detalle. Después de publicar una versión con cambios de esquema, comprueba también desde el navegador que un agente pueda abrir un plan existente y consultar sus adjuntos.
+
+Los comandos de mantenimiento `clearsessions` o `axes_reset_username` también se ejecutan desde esta terminal con la URL directa cuando sean necesarios.
 
 ## 7. Redesplegar y aceptar la demo
 
-Estos pasos los realizará el titular **cuando autorice la publicación**. Este trabajo no hace push ni despliega.
-
-1. Revisar el diff y guardar/publicar el código autorizado. Corregir la integración Git al repo ID `1430152684`, como detalla la revisión actual. Un push a una rama conectada puede disparar Vercel automáticamente: coordinarlo con la aprobación de CI y la configuración de variables. El esquema actual ya está aplicado; no repetir migraciones por rutina.
+1. Revisar el diff y la integración Git del repositorio. Un push a la rama conectada puede disparar Vercel automáticamente. Antes de hacerlo o de promover un deployment, confirma que CI ha pasado para el candidato y que `migrate --check` pasa contra Neon con el código que vas a publicar.
 2. Guardar los ajustes autorizados. Crear un deployment Production desde el SHA final exacto: si todavía no existe un deployment de ese SHA, publicarlo mediante la integración Git configurada; si existe, revisar su SHA antes de usar Redeploy. Un Redeploy conserva la fuente del deployment elegido y no incorpora cambios locales ni el nuevo HEAD por sí solo. Para la primera comprobación desactivar “Use existing Build Cache”.
 3. Revisar el log: Python 3.12, instalación de requirements, `npm ci`, `vite build`, comprobación Django y `collectstatic`. Debe terminar sin migraciones, semillas ni errores de variables. Comprobar `sap-bice.vercel.app` como dominio de Production.
 4. Abrir `https://sap-bice.vercel.app/accounts/login/` y entrar con el agente. El destino debe ser `/dashboard/`; revisar CSS/JS, vendedores, planes y `/api/workspace/` con la sesión. Sin sesión, dashboard redirige al login y la API devuelve 403. Un agente sin asignaciones no debe ver registros ajenos (404 al pedir su detalle).
