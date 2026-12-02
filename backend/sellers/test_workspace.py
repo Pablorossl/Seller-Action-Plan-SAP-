@@ -91,7 +91,7 @@ class WorkspaceTests(TestCase):
         self.assertEqual(self.client.get(f"/api/plans/{original}/").status_code, 404)
         self.assertEqual(self.patch(f"/api/plans/{original}/", {"title": "Privado"}).status_code, 404)
         self.assertEqual(self.post(f"/api/plans/{original}/actions/", {}).status_code, 404)
-        self.assertEqual(self.client.delete(f"/api/plans/{original}/").status_code, 405)
+        self.assertEqual(self.client.delete(f"/api/plans/{original}/").status_code, 404)
         self.assertEqual(self.client.get("/api/users/").status_code, 403)
         self.assertEqual(self.post("/api/users/", {}).status_code, 403)
         self.assertEqual(self.patch(f"/api/users/{pk}/", {"role": "ADMIN"}).status_code, 403)
