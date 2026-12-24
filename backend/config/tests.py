@@ -11,6 +11,15 @@ from django.test import Client, TestCase, override_settings
 
 
 class ProductionTests(TestCase):
+    def test_health_requires_profile_schema(self):
+        with patch("config.views.connection.cursor") as cursor:
+            cursor.return_value.__enter__.return_value.execute.side_effect = [
+                None, OperationalError("sellers_profilephoto"),
+            ]
+            response = self.client.get("/healthz/")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "unavailable"})
+
     def test_health_checks_database_without_disclosing_details(self):
         response = self.client.get("/healthz/")
         self.assertEqual(response.json(), {"status": "ok"})

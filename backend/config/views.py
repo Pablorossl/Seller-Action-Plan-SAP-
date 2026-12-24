@@ -90,6 +90,7 @@ def health(request):
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1 FROM sellers_seller LIMIT 1")
+            cursor.execute("SELECT user_id, image FROM sellers_profilephoto LIMIT 0")
     except DatabaseError:
         return JsonResponse({"status": "unavailable"}, status=503)
     return JsonResponse({"status": "ok"})
