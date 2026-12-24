@@ -50,3 +50,9 @@ test("las rutas inexistentes no heredan una sección por coincidencia parcial", 
     assert.deepEqual(crumbs(path).map(item => item.label), ["Dashboard", "Página no encontrada"]);
   }
 });
+
+test("Mi perfil es una ruta personal sin identificador de cuenta", () => {
+  assert.equal(resolveRoute("/profile").key, "profile");
+  assert.deepEqual(crumbs("/profile").map(item => item.label), ["Dashboard", "Mi perfil"]);
+  assert.equal(resolveRoute("/profile/2").key, "not-found");
+});

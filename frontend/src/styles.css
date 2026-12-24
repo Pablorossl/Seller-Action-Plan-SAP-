@@ -2492,3 +2492,36 @@ input[type="checkbox"] {
   .guide-step { animation: guide-enter .18s ease-out; }
   @keyframes guide-enter { from { opacity: .4; transform: translateY(4px); } }
 }
+
+.user-info {
+  text-decoration: none;
+}
+img.avatar {
+  object-fit: cover;
+}
+.profile-layout, .profile-password {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.profile-section {
+  padding: clamp(16px, 3vw, 28px);
+  overflow-wrap: anywhere;
+}
+.profile-section h2 {
+  margin-bottom: 18px;
+}
+.profile-section .avatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+}
+.profile-section .button.secondary {
+  justify-self: start;
+}
+.profile-section .form-actions {
+  flex-wrap: wrap;
+}
+.profile-section input {
+  max-width: 100%;
+}

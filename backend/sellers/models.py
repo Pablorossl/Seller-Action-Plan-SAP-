@@ -54,3 +54,8 @@ def visible_sellers(user):
     if user.groups.filter(name=AGENT_GROUP).exists():
         return Seller.objects.filter(owner=user)
     return Seller.objects.none()
+
+
+class ProfilePhoto(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    image = models.BinaryField()

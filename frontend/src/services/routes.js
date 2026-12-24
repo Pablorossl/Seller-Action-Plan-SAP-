@@ -7,6 +7,7 @@ export const navigationSections = [
 ];
 
 const routes = [
+  { key: "profile", path: "/profile", section: "profile", label: "Mi perfil" },
   ...navigationSections.map(section => ({ ...section, section: section.key })),
   { key: "plan-new", path: "/plans/new", section: "plans", label: "Crear plan de mejora" },
   { key: "seller", pattern: /^\/sellers\/(\d+)$/, section: "sellers", nameField: "name", resourceName: "Vendedor" },

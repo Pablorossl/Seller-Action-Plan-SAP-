@@ -290,6 +290,9 @@ Autenticación por **cookie de sesión Django**. El acceso a los datos requiere 
 | `/api/metrics/` | GET | Observaciones accesibles; filtros `seller` y `latest=1`, con clasificación del backend |
 | `/api/metrics/{id}/` | GET | Detalle de observación accesible |
 | `/api/workspace/` | GET | Sesión, capacidades y token CSRF |
+| `/api/profile/` | PATCH | Nombre, apellidos y usuario de la sesión |
+| `/api/profile/photo/` | GET, POST, DELETE | Consultar, subir, sustituir o eliminar la foto propia |
+| `/api/profile/password/` | POST | Cambio de contraseña con verificación de la actual |
 | `/api/users/`, `/api/users/{id}/` | GET, POST / PATCH | Directorio, alta, edición y estado de las cuentas por ADMIN |
 | `/api/assignments/`, `/api/assignments/{id}/` | PATCH | Asignación individual o por lote con comprobación del responsable anterior por ADMIN |
 | `/api/assignments/{id}/history/` | GET | Historial de asignación paginado por ADMIN |
@@ -463,3 +466,22 @@ Fuentes funcionales y condiciones Render contrastadas el 28/10/2026, sin modific
 ## Autoría y licencia
 
 Autoría indicada en la licencia preexistente: **Pablo Rosales**. Repositorio con licencia [MIT](LICENSE), conservada sin cambios. Proyecto académico independiente; las marcas citadas pertenecen a sus titulares y no implican afiliación ni respaldo.
+
+
+## Mi perfil
+
+Pulsa la zona de tu cuenta en el menú lateral o abre `/dashboard/#/profile`. Agentes y administradores pueden guardar o cancelar cada sección por separado. Tras cambiar el nombre de usuario, utiliza el nuevo identificador en el siguiente acceso. El correo y el rol se muestran en modo lectura.
+
+### Contrato y seguridad
+
+- `GET /api/workspace/` proporciona los datos de sesión, incluidos `first_name`, `last_name`, `username`, `email`, `role`, `has_photo` y el token CSRF. React actualiza el estado compartido al guardar. El menú usa la foto privada o las iniciales.
+- `PATCH /api/profile/` admite únicamente `first_name`, `last_name` y `username`. El serializador valida los campos y guarda solo las columnas solicitadas. La restricción única de Django resuelve también dos cambios simultáneos al mismo usuario. Los errores de validación devuelven HTTP 400 con mensajes por campo.
+- `POST /api/profile/photo/` recibe el archivo multipart `photo`. El navegador permite previsualizar y cancelar. Para dejar margen en el proxy, reduce a JPEG de hasta 768 px los archivos de más de 4 MiB y hasta 5 MiB. Django limita la entrada a 5 MiB y 16 megapíxeles. Pillow decodifica JPEG, PNG y WebP estáticos, corrige la orientación y genera un JPEG de hasta 384 × 384 sin metadatos. La sustitución ocurre tras validar. `GET` devuelve el JPEG privado o 404. `DELETE` recupera las iniciales.
+- `POST /api/profile/password/` recibe `old_password`, `new_password1` y `new_password2`. La estimación visual de fortaleza es orientativa. El formulario compartido con Django comprueba la clave actual, la coincidencia, el cambio efectivo y los validadores configurados. Se bloquea la fila durante la actualización, se guarda el hash de Django y se rota la clave de sesión con `update_session_auth_hash`. Las demás sesiones pierden validez al volver a usarlas. El éxito devuelve 204.
+- Las operaciones usan la sesión autenticada y el usuario que Django obtiene de ella. Los endpoints carecen de identificador de destino y rechazan campos ajenos a la operación. Las escrituras del cliente envían `X-CSRFToken`. React escapa el texto al renderizarlo. Las respuestas privadas llevan directivas contra el almacenamiento en caché. Se conserva el cambio inicial obligatorio y la configuración HTTPS de producción.
+
+### Instalación y verificación
+
+Instala las dependencias de `backend/requirements.txt`, ejecuta `python backend/manage.py migrate` y compila con `npm --prefix frontend run build`. La migración `sellers.0004_profilephoto` añade una tabla opcional con clave primaria vinculada al usuario y borrado en cascada. El almacenamiento binario de miniaturas en SQLite o PostgreSQL permite sustituir y borrar en una transacción y evita depender del disco efímero de Vercel. Incluye las imágenes en las copias de la base de datos. El coste de espacio crece con el número de usuarios.
+
+Desde `backend/`, ejecuta `python manage.py test sellers.test_profile`. Para verificar el despliegue, comprueba con una cuenta de prueba por HTTPS el acceso desde el menú, el rechazo de un usuario duplicado, la previsualización y cancelación, la sustitución y eliminación de foto, la continuidad de la sesión actual tras cambiar la clave y el nuevo acceso en otro navegador. Verifica la persistencia tras un redespliegue.

@@ -26,6 +26,7 @@ from action_plans.services import close_plan, plans_with_history, visible_plans
 from quality.serializers import QualityMetricSerializer
 from quality.services import classify
 from quality.views import latest_metrics
+from sellers.models import ProfilePhoto
 from sellers.models import visible_sellers, is_workspace_admin
 from sellers.permissions import has_plan_permissions
 
@@ -248,6 +249,8 @@ def workspace(request):
     return Response({"id": user.pk, "name": user.get_full_name() or user.username,
         "role": "ADMIN" if is_workspace_admin(user) else "AGENT",
         "onboarding_pending": getattr(getattr(user, "workspace_profile", None), "onboarding_pending", False),
+        "first_name": user.first_name, "last_name": user.last_name, "email": user.email,
+        "has_photo": ProfilePhoto.objects.filter(user=user).exists(),
         "username": user.username, "csrf_token": get_token(request), "today": timezone.localdate(),
         "permissions": {name: has_plan_permissions(user, name) for name in names}})
 

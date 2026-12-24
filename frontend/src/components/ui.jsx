@@ -164,7 +164,8 @@ export function PlanResult({ plan }) {
     </span>
   );
 }
-export function Avatar({ name = "", small = false }) {
+export function Avatar({ name = "", small = false, src }) {
+  if (src) return <img className={`avatar ${small ? "small" : ""}`} src={src} alt="" />;
   return (
     <span className={`avatar ${small ? "small" : ""}`} aria-hidden="true">
       {name

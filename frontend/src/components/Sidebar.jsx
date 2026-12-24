@@ -77,10 +77,10 @@ export function Sidebar({
           </button>}
         </nav>
         {user && <div className="sidebar-bottom">
-          <div className="user-info" title={user.name}>
-            <Avatar name={user.name} />
-            <div className="sidebar-label"><strong>{user.name}</strong><small>{user.role === "ADMIN" ? "Administrador" : "Agente"}</small></div>
-          </div>
+          <a className="user-info" href="#/profile" aria-label="Mi perfil" onClick={closeCurrentRoute} {...describe("Mi perfil")}>
+            <Avatar name={user.name} src={user.has_photo ? `/api/profile/photo/?v=${user.photoVersion || 0}` : null} />
+            <div className="sidebar-label"><strong>{user.name}</strong><small>Mi perfil · {user.role === "ADMIN" ? "Administrador" : "Agente"}</small></div>
+          </a>
           <form action="/accounts/logout/" method="post">
             <input type="hidden" name="csrfmiddlewaretoken" value={user.csrf_token} />
             <button className="logout" type="submit" aria-label="Cerrar sesión" {...describe("Cerrar sesión")}>
