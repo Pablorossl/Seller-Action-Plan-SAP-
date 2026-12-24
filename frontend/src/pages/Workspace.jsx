@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import {
   Avatar,
+  Field, FormActions, FormError, Modal, useMutation,
   Badge,
   Empty,
   Icon,
@@ -399,7 +400,38 @@ export function Dashboard({ user }) {
   );
 }
 
-export function Sellers() {
+function SellerForm({ close, saved }) {
+  const mutation = useMutation(saved);
+  const fields = mutation.error?.fields;
+
+  function submit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    mutation.submit("/api/sellers/", {
+      name: data.get("name").trim(),
+      reference: data.get("reference").trim(),
+    });
+  }
+
+  return (
+    <Modal title="Crear vendedor" close={close} busy={mutation.busy}>
+      <form onSubmit={submit}>
+        <fieldset className="account-fields" disabled={mutation.busy}>
+          <Field label="Nombre de la tienda" name="name" required maxLength={160}
+            pattern=".*\S.*" errors={fields} />
+          <Field label="Referencia" name="reference" required maxLength={40}
+            pattern=".*\S.*" errors={fields} hint="Introduce una referencia única para la tienda." />
+        </fieldset>
+        <FormError error={mutation.error} />
+        <FormActions close={close} busy={mutation.busy} label="Crear vendedor" />
+      </form>
+    </Modal>
+  );
+}
+
+export function Sellers({ user }) {
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState(null);
   const [search, setSearch] = useState("");
   const [searchText, setSearchText] = useState("");
   const searchInput = useRef(null);
@@ -414,7 +446,30 @@ export function Sellers() {
         eyebrow="DIRECTORIO"
         title="Vendedores"
         description="Conoce su situación, consulta sus indicadores y coordina la mejora."
-      />
+      >
+        {user.role === "ADMIN" && (
+          <button className="button primary" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={18} />
+            Crear vendedor
+          </button>
+        )}
+      </PageHeading>
+      {creating && user.role === "ADMIN" && (
+        <SellerForm close={() => setCreating(false)} saved={(seller) => {
+          setCreating(false);
+          setCreated(seller);
+          setSearchText(seller.reference);
+          setSearch(seller.reference);
+          setActive("");
+          setPage(1);
+          resource.reload();
+        }} />
+      )}
+      {created && (
+        <div role="status" className="success-notice">
+          Vendedor creado correctamente. <a href={sellerUrl(created.id)}>{created.name}</a>
+        </div>
+      )}
       <section className="panel">
         <div className="toolbar">
           <SearchBox

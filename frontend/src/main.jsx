@@ -146,7 +146,7 @@ function RouteView({ route, session, content, menuButton, mobileNav, setMobileNa
   if (user) {
     if (key === "dashboard") page = <Dashboard user={user} />;
     else if (key === "users") page = user.role === "ADMIN" ? <Users user={user} /> : <Empty title="Acceso denegado">Esta sección requiere permisos de administración.</Empty>;
-    else if (key === "sellers") page = <Sellers />;
+    else if (key === "sellers") page = <Sellers user={user} />;
     else if (key === "seller") page = <SellerDetail id={id} user={user} seller={detail} />;
     else if (key === "plans") page = <Plans user={user} params={params} />;
     else if (key === "plan-new")

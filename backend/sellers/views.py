@@ -1,10 +1,10 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from rest_framework import viewsets
+from rest_framework import serializers, viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter
 from rest_framework.generics import get_object_or_404
@@ -40,7 +40,14 @@ class SellerViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        seller = serializer.save(owner=self.request.user)
+        try:
+            with transaction.atomic():
+                seller = serializer.save(owner=self.request.user)
+        except IntegrityError:
+            # Otra transacción puede registrar la referencia después de validarla.
+            if serializer.Meta.model.objects.filter(reference=serializer.validated_data["reference"]).exists():
+                raise serializers.ValidationError({"reference": ["Ya existe un vendedor con esta referencia."]})
+            raise
         assignment_event(seller, None, self.request.user).save()
 
     def lock_for_management(self, request, pk):

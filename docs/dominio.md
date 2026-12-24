@@ -48,3 +48,11 @@ finalizar. Una acción vencida al cierre sigue constando como tal en el históri
 pero sale de la cola operativa. Una acción futura al cierre no cambia retrospectivamente
 al avanzar el calendario. Si un cierre antiguo carece de ese detalle, el valor
 histórico permanece desconocido; no se reconstruye con la fecha actual.
+
+## Alta de vendedor desde Vendedores
+
+El administrador pulsa «Crear vendedor» e introduce el nombre de la tienda (hasta 160 caracteres) y una referencia única (hasta 40). Ambos campos son obligatorios. Se recortan los espacios exteriores. El nombre puede repetirse.
+
+React utiliza el modal compartido y envía POST a `/api/sellers/` con la sesión y el token CSRF. Django comprueba el rol y bloquea la cuenta antes de validar los datos con SellerSerializer. El servidor asigna la tienda al administrador que la crea y registra la asignación en la misma transacción. La restricción única de la base de datos resuelve altas concurrentes. Una referencia duplicada devuelve 400 con el error de campo y un agente recibe 403.
+
+Tras el alta (201), el directorio vuelve a la primera página y busca la referencia creada. La confirmación enlaza a la ficha, desde donde se puede crear un plan. El selector de planes consulta el mismo directorio. Para que un agente vea la tienda, el administrador puede reasignarla desde Usuarios.

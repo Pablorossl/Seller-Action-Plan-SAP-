@@ -67,6 +67,23 @@ class AccessAndFlowTests(TestCase):
         self.assertEqual(self.api.get("/admin/auth/user/").status_code, 403)
         self.assertEqual(self.api.get("/admin/auth/group/").status_code, 403)
 
+    def test_create_seller_validation_and_directory(self):
+        self.api.force_login(self.admin)
+        for field, value in (("name", "  "), ("name", "x" * 161), ("reference", ""), ("reference", "x" * 41)):
+            data = {"name": "Nueva", "reference": "NEW", field: value}
+            response = self.api.post("/api/sellers/", data)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(field, response.json())
+        data = {"name": " Nueva ", "reference": " NEW "}
+        response = self.api.post("/api/sellers/", data)
+        self.assertEqual(response.status_code, 201)
+        results = self.api.get("/api/sellers/?search=NEW").json()["results"]
+        self.assertIn(response.json()["id"], [row["id"] for row in results])
+        duplicate = self.api.post("/api/sellers/", data)
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertIn("reference", duplicate.json())
+        self.assertEqual(Seller.objects.filter(reference="NEW").count(), 1)
+
     def test_seller_crud_persists_and_validates(self):
         self.api.force_login(self.agent)
         self.assertEqual(self.api.post("/api/sellers/", {"name": "Nueva", "reference": "NEW"}).status_code, 403)
