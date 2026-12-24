@@ -362,7 +362,7 @@ fieldset {
   margin-top: auto;
   padding-top: 24px;
 }
-.user-info {
+.sidebar .user-info {
   display: flex;
   gap: 11px;
   align-items: center;
