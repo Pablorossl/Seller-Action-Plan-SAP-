@@ -336,7 +336,9 @@ fieldset {
   outline-color: var(--lime);
   outline-offset: -3px;
 }
-.sidebar nav a:hover {
+.sidebar nav a:hover,
+.user-info:hover,
+.logout:hover {
   background: #ffffff08;
 }
 .sidebar nav a.active {
@@ -366,7 +368,9 @@ fieldset {
   align-items: center;
   padding: 16px 5.5px 10px;
   border-top: 1px solid #ffffff16;
-  transition: gap var(--sidebar-duration) var(--sidebar-easing);
+  border-radius: 7px;
+  text-decoration: none;
+  transition: gap var(--sidebar-duration) var(--sidebar-easing), background-color 150ms ease;
 }
 .user-info strong {
   display: block;
@@ -394,9 +398,6 @@ fieldset {
   color: #b7c9c0;
   font-size: 12px;
   transition: gap var(--sidebar-duration) var(--sidebar-easing), background-color 150ms ease;
-}
-.logout:hover {
-  background: #ffffff08;
 }
 .sidebar-collapsed :is(.brand, nav a, .user-info, .logout) {
   gap: 0;
@@ -2493,9 +2494,6 @@ input[type="checkbox"] {
   @keyframes guide-enter { from { opacity: .4; transform: translateY(4px); } }
 }
 
-.user-info {
-  text-decoration: none;
-}
 img.avatar {
   object-fit: cover;
 }
